@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
+import { API } from '../lib/api';
 import {
   Trophy, Clock, CheckCircle, ChevronRight, Award, Lock,
   BookOpen, Target, Zap, ArrowLeft, RotateCcw, TrendingUp,
@@ -93,6 +94,32 @@ const ALL_ASSESSMENTS = [
 const STORAGE_KEY  = (id) => `assessments_${id}`;
 const HISTORY_KEY  = (id) => `assess_history_${id}`;
 const FEEDBACK_KEY = (id) => `assess_feedback_${id}`;
+
+const normalizeAssessmentTitle = (value = '') => value.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+const mapApiAssessment = (assessment, index) => {
+  const local = ALL_ASSESSMENTS.find(a =>
+    normalizeAssessmentTitle(a.title) === normalizeAssessmentTitle(assessment.title)
+  ) || ALL_ASSESSMENTS[index] || ALL_ASSESSMENTS[0];
+
+  const colors = ['indigo', 'violet', 'emerald'];
+  const icons = [Brain, FlaskConical, Rocket];
+
+  return {
+    ...local,
+    id: assessment.id || local.id,
+    title: assessment.title || local.title,
+    subtitle: assessment.subtitle || local.subtitle,
+    description: assessment.description || local.description,
+    target: assessment.minGrade ? `Grade ${assessment.minGrade} and above` : local.target,
+    duration: assessment.durationMinutes ? `${assessment.durationMinutes} minutes` : local.duration,
+    passing_score: assessment.passPercentage || local.passing_score,
+    questions: local.questions.slice(0, assessment.questionCount || local.questions.length),
+    Icon: local.Icon || icons[index] || Brain,
+    color: local.color || colors[index % colors.length],
+    status: assessment.status || 'AVAILABLE',
+  };
+};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // HELPERS
@@ -992,9 +1019,9 @@ const AssessmentCard = ({ assessment, result, index, onStart, locked }) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // HISTORY ROW
 // ─────────────────────────────────────────────────────────────────────────────
-const HistoryRow = ({ attempt, index }) => {
+const HistoryRow = ({ attempt, index, assessments = ALL_ASSESSMENTS }) => {
   const [open, setOpen] = useState(false);
-  const assessment = ALL_ASSESSMENTS.find(a => a.id === attempt.assessmentId);
+  const assessment = assessments.find(a => a.id === attempt.assessmentId);
   if (!assessment) return null;
   const grade = getGrade(attempt.score);
   const IC    = assessment.Icon;
@@ -1066,6 +1093,10 @@ const HistoryRow = ({ attempt, index }) => {
 const TestAssessments = () => {
   const { user } = useAuth();
   const [activeTab,    setActiveTab]    = useState('assessments');
+  const [assessments,  setAssessments]  = useState([]);
+  const [apiStats,     setApiStats]     = useState(null);
+  const [hasProject,   setHasProject]   = useState(false);
+  const [loading,      setLoading]      = useState(true);
   const [results,      setResults]      = useState({});
   const [history,      setHistory]      = useState([]);
   const [feedbackMap,  setFeedbackMap]  = useState({});
@@ -1083,6 +1114,52 @@ const TestAssessments = () => {
     if (h) setHistory(JSON.parse(h));
     if (f) setFeedbackMap(JSON.parse(f));
   }, [user.id]);
+
+  useEffect(() => {
+    const fetchAssessmentData = async () => {
+      setLoading(true);
+      try {
+        const currentRes = await API.student.getCurrentProject();
+        const currentJson = await currentRes.json();
+        const currentProject = currentJson.success ? currentJson.data?.project : null;
+        const projectAssigned = Boolean(currentProject?.id && currentProject.status !== 'LOCKED');
+        setHasProject(projectAssigned);
+
+        if (!projectAssigned) {
+          setAssessments([]);
+          setApiStats(null);
+          return;
+        }
+
+        const res = await API.student.getAssessments();
+        const json = await res.json();
+        if (!json.success) throw new Error(json.message || 'Failed to load assessments');
+
+        const apiAssessments = json.data?.assessments || [];
+        setAssessments(apiAssessments.map(mapApiAssessment));
+        setApiStats(json.data?.stats || null);
+
+        // Prioritize backend history/results if provided
+        if (json.data?.history) {
+          setHistory(json.data.history);
+          localStorage.setItem(HISTORY_KEY(user.id), JSON.stringify(json.data.history));
+        }
+        if (json.data?.results) {
+          setResults(json.data.results);
+          localStorage.setItem(STORAGE_KEY(user.id), JSON.stringify(json.data.results));
+        }
+      } catch (err) {
+        console.error('Failed to load assessments', err);
+        toast.error(err.message || 'Failed to load assessments');
+        setAssessments([]);
+        setApiStats(null);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchAssessmentData();
+  }, []);
 
   useEffect(() => {
     if (!quiz) return;
@@ -1134,10 +1211,15 @@ const TestAssessments = () => {
   };
 
   const cancelExit = () => { setShowExitWarn(false); setPendingExit(null); };
-  const isUnlocked = (i) => i === 0 || results[ALL_ASSESSMENTS[i-1].id]?.passed === true;
+  const isUnlocked = (i) => {
+    const status = assessments[i]?.status;
+    if (status === 'AVAILABLE') return true;
+    if (status === 'LOCKED') return false;
+    return i === 0 || results[assessments[i - 1]?.id]?.passed === true;
+  };
 
-  const completedList = ALL_ASSESSMENTS.filter(a => results[a.id]?.passed);
-  const pendingList   = ALL_ASSESSMENTS.filter(a => !results[a.id]?.passed);
+  const completedList = assessments.filter(a => results[a.id]?.passed);
+  const pendingList   = assessments.filter(a => !results[a.id]?.passed);
 
   const handleStart = (assessment) => { setQuiz({ assessment, questionIndex:0, answers:{} }); setShowResult(null); };
   const goNext   = () => setQuiz(q => ({ ...q, questionIndex: q.questionIndex + 1 }));
@@ -1164,6 +1246,33 @@ const TestAssessments = () => {
   };
 
   // ─── QUIZ SCREEN ─────────────────────────────────────────────────────────
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <p className="text-slate-500 font-semibold">Loading assessments...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!hasProject) {
+    return (
+      <div className="min-h-screen bg-slate-50 p-6 flex items-center justify-center">
+        <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-8 text-center shadow-sm">
+          <div className="w-14 h-14 rounded-2xl bg-indigo-50 flex items-center justify-center mx-auto mb-4">
+            <Lock className="w-7 h-7 text-indigo-500" />
+          </div>
+          <h2 className="text-xl font-black text-slate-900 mb-2">No Active Project Yet</h2>
+          <p className="text-sm text-slate-500 leading-relaxed">
+            AI assessments will appear after your teacher assigns a project.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   if (quiz) {
     const { assessment, questionIndex, answers } = quiz;
     const q             = assessment.questions[questionIndex];
@@ -1296,9 +1405,9 @@ const TestAssessments = () => {
             onOpenFeedback={() => setShowFeedback(true)}
             feedbackGiven={!!feedbackMap[showResult?.assessment?.id]}
             onNext={() => {
-              const idx = ALL_ASSESSMENTS.findIndex(a => a.id === showResult.assessment.id);
+              const idx = assessments.findIndex(a => a.id === showResult.assessment.id);
               setShowResult(null);
-              if (idx < ALL_ASSESSMENTS.length - 1 && isUnlocked(idx + 1)) handleStart(ALL_ASSESSMENTS[idx + 1]);
+              if (idx < assessments.length - 1 && isUnlocked(idx + 1)) handleStart(assessments[idx + 1]);
               else setActiveTab('completed');
             }}
           />
@@ -1321,10 +1430,10 @@ const TestAssessments = () => {
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[
-              { label:'Total Assessments', value:ALL_ASSESSMENTS.length,                                             Icon:BookOpen,   color:'text-indigo-600',  bg:'bg-indigo-50 border-indigo-100'   },
-              { label:'Passed',            value:completedList.length,                                               Icon:BadgeCheck, color:'text-emerald-600', bg:'bg-emerald-50 border-emerald-100' },
-              { label:'Attempts Made',     value:history.length,                                                     Icon:History,    color:'text-violet-600',  bg:'bg-violet-50 border-violet-100'   },
-              { label:'Best Score',        value:history.length ? Math.max(...history.map(h=>h.score))+'%' : '—',   Icon:Star,       color:'text-amber-600',   bg:'bg-amber-50 border-amber-100'     },
+              { label:'Total Assessments', value:apiStats?.totalAssessments ?? assessments.length,                  Icon:BookOpen,   color:'text-indigo-600',  bg:'bg-indigo-50 border-indigo-100'   },
+              { label:'Passed',            value:apiStats?.passed ?? completedList.length,                          Icon:BadgeCheck, color:'text-emerald-600', bg:'bg-emerald-50 border-emerald-100' },
+              { label:'Attempts Made',     value:apiStats?.attemptsMade ?? history.length,                          Icon:History,    color:'text-violet-600',  bg:'bg-violet-50 border-violet-100'   },
+              { label:'Best Score',        value:apiStats?.bestScore != null ? `${apiStats.bestScore}%` : (history.length ? Math.max(...history.map(h=>h.score))+'%' : '-'), Icon:Star, color:'text-amber-600', bg:'bg-amber-50 border-amber-100' },
             ].map(s => {
               const Si = s.Icon;
               return (
@@ -1368,7 +1477,7 @@ const TestAssessments = () => {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                  {ALL_ASSESSMENTS.map((a, i) => {
+                  {assessments.map((a, i) => {
                     if (results[a.id]?.passed) return null;
                     return <AssessmentCard key={a.id} assessment={a} result={results[a.id]} index={i} onStart={handleStart} locked={!isUnlocked(i)} />;
                   })}
@@ -1408,7 +1517,7 @@ const TestAssessments = () => {
                   <div className="flex items-center justify-between mb-2">
                     <p className="text-sm font-bold text-slate-500">{history.length} attempt{history.length !== 1 ? 's' : ''} · Click any row to review answers</p>
                   </div>
-                  {history.map((attempt, i) => <HistoryRow key={attempt.id} attempt={attempt} index={i} />)}
+                  {history.map((attempt, i) => <HistoryRow key={attempt.id} attempt={attempt} index={i} assessments={assessments} />)}
                 </div>
               )}
             </motion.div>

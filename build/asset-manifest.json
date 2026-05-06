@@ -1,7 +1,7 @@
 {
   "files": {
-    "main.css": "/aicockpit/static/css/main.aba6b5ca.css",
-    "main.js": "/aicockpit/static/js/main.fc5838c6.js",
+    "main.css": "/aicockpit/static/css/main.9e337fab.css",
+    "main.js": "/aicockpit/static/js/main.729ae932.js",
     "static/js/389.b58d95e1.chunk.js": "/aicockpit/static/js/389.b58d95e1.chunk.js",
     "static/js/857.52232f13.chunk.js": "/aicockpit/static/js/857.52232f13.chunk.js",
     "static/js/238.c24af443.chunk.js": "/aicockpit/static/js/238.c24af443.chunk.js",
@@ -9,10 +9,10 @@
     "static/js/977.c449c1c3.chunk.js": "/aicockpit/static/js/977.c449c1c3.chunk.js",
     "static/js/732.1a38b816.chunk.js": "/aicockpit/static/js/732.1a38b816.chunk.js",
     "static/media/Logo.png": "/aicockpit/static/media/Logo.fcbf5a8ad51ee60d2de6.png",
-    "static/media/robo.png": "/aicockpit/static/media/robo.e9fadf10dc140985aeba.png",
+    "static/media/robo.png": "/aicockpit/static/media/robo.eb498c3ca4e4cf973ee2.png",
     "index.html": "/aicockpit/index.html",
-    "main.aba6b5ca.css.map": "/aicockpit/static/css/main.aba6b5ca.css.map",
-    "main.fc5838c6.js.map": "/aicockpit/static/js/main.fc5838c6.js.map",
+    "main.9e337fab.css.map": "/aicockpit/static/css/main.9e337fab.css.map",
+    "main.729ae932.js.map": "/aicockpit/static/js/main.729ae932.js.map",
     "389.b58d95e1.chunk.js.map": "/aicockpit/static/js/389.b58d95e1.chunk.js.map",
     "857.52232f13.chunk.js.map": "/aicockpit/static/js/857.52232f13.chunk.js.map",
     "238.c24af443.chunk.js.map": "/aicockpit/static/js/238.c24af443.chunk.js.map",
@@ -21,7 +21,7 @@
     "732.1a38b816.chunk.js.map": "/aicockpit/static/js/732.1a38b816.chunk.js.map"
   },
   "entrypoints": [
-    "static/css/main.aba6b5ca.css",
-    "static/js/main.fc5838c6.js"
+    "static/css/main.9e337fab.css",
+    "static/js/main.729ae932.js"
   ]
 }

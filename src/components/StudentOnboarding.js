@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { API } from '../lib/api';
 
 // ── Design tokens ───────────────────────────────────────────────────
 const T = {
@@ -25,17 +26,37 @@ const ACCENT_COLORS = [
   { base: "#10B981", light: "#D1FAE5" },
 ];
 
-const CLASS_GROUPS = [
-  { id: "3-5",  label: "Grade 3 – 5",  icon: "🌱", accent: ACCENT_COLORS[2],   classes: ["3","4","5"] },
-  { id: "6-8",  label: "Grade 6 – 8",  icon: "🚀", accent: ACCENT_COLORS[1], classes: ["6","7","8"] },
-  { id: "9-12", label: "Grade 9 – 12", icon: "⚡", accent: ACCENT_COLORS[0],        classes: ["9","10","11","12"] },
-];
-
-const SECTIONS_GENERAL = ["Punggol", "Beauty World"];
-const SECTIONS_SENIOR  = {
-  11: ["Punggol", "Beauty World"],
-  12: ["Punggol", "Beauty World"],
+// ── Helper: safely extract a string from a value that might be object/primitive
+const safeStr = (val, fallback = "") => {
+  if (val === null || val === undefined) return fallback;
+  if (typeof val === "string") return val;
+  if (typeof val === "number") return String(val);
+  if (typeof val === "object") return val.name ?? val.label ?? val.code ?? fallback;
+  return String(val);
 };
+
+const withAccent = (items) => items.map((item, index) => ({
+  ...item,
+  accent: ACCENT_COLORS[index % ACCENT_COLORS.length],
+}));
+
+// ── Normalize API objects to guarantee all fields are primitives ──
+// Prevents nested objects (e.g. cls.section, cls.grade as object) from
+// leaking into JSX and causing "Objects are not valid as React child".
+const normalizeClass = (cls) => ({
+  id:       cls.id,
+  name:     safeStr(cls.name),
+  grade:    safeStr(cls.grade),
+  schoolId: cls.schoolId ?? "",
+  // drop nested `section` object entirely — not needed for display
+});
+
+const normalizeBranch = (b) => ({
+  id:       b.id,
+  name:     safeStr(b.name),
+  code:     safeStr(b.code),
+  schoolId: b.schoolId ?? "",
+});
 
 // ── Splash ──────────────────────────────────────────────────────────
 function SplashScreen({ onDone }) {
@@ -57,48 +78,22 @@ function SplashScreen({ onDone }) {
       transition: "opacity 0.6s ease",
       opacity: phase === "out" ? 0 : 1,
     }}>
-
-      {/* Top gradient bar */}
       <div style={{
         position: "absolute", top: 0, left: 0, right: 0, height: 4,
         background: `linear-gradient(90deg, ${T.purple}, #EC4899, #0EA5E9)`,
       }} />
-
-      {/* Soft bg glow */}
       <div style={{
         position: "absolute", width: 500, height: 500, borderRadius: "50%",
         background: T.purpleLight, opacity: 0.45,
         transform: phase === "in" ? "scale(0.82)" : "scale(1)",
         transition: "transform 1.1s cubic-bezier(0.34,1.56,0.64,1)",
       }} />
-
       <div style={{
         position: "relative", textAlign: "center",
         transform: phase === "in" ? "translateY(20px)" : "translateY(0)",
         opacity: phase === "in" ? 0 : 1,
         transition: "all 0.7s cubic-bezier(0.34,1.56,0.64,1)",
       }}>
-
-        {/* ── COMPANY LOGO ─────────────────────────────────────────
-            Replace `logo` import at the top with your own image.
-            The container below keeps it clean on white bg.
-        ──────────────────────────────────────────────────────── */}
-        {/* <div style={{
-          width: 110, height: 110, borderRadius: 26,
-          background: T.white,
-          border: `1.5px solid ${T.border}`,
-          boxShadow: "0 10px 48px rgba(108,71,255,0.13), 0 2px 8px rgba(0,0,0,0.06)",
-          display: "flex", alignItems: "center", justifyContent: "center",
-          margin: "0 auto 28px",
-          overflow: "hidden",
-        }}>
-          <img
-            src={logo}
-            alt="YTRY LABS"
-            style={{ width: "82%", height: "82%", objectFit: "contain" }}
-          />
-        </div> */}
-
         <div style={{
           fontSize: "clamp(36px,8vw,58px)", fontWeight: 800,
           margin: "0 auto 28px",
@@ -112,15 +107,6 @@ function SplashScreen({ onDone }) {
         }}>
           FunwitAI
         </div>
-
-        {/* <div style={{
-          fontSize: 11, letterSpacing: "0.28em", color: T.purple,
-          textTransform: "uppercase", fontWeight: 700,
-          fontFamily: "ui-monospace, 'Fira Mono', monospace", marginBottom: 10,
-        }}>
-          YTRY LABS
-        </div> */}
-
         <h1 style={{
           fontSize: "clamp(26px,5vw,46px)", fontWeight: 800,
           color: T.ink, margin: "0 0 10px", lineHeight: 1.12,
@@ -129,15 +115,12 @@ function SplashScreen({ onDone }) {
         }}>
           AI Learning Cockpit
         </h1>
-
         <p style={{
           color: T.inkLight, fontSize: 15, margin: "0 0 40px",
           fontFamily: "system-ui, sans-serif", letterSpacing: "0.01em",
         }}>
           Real AI Projects · Real World Impact
         </p>
-
-        {/* Loader dots */}
         <div style={{ display: "flex", gap: 7, justifyContent: "center" }}>
           {[0,1,2].map(i => (
             <div key={i} style={{
@@ -148,8 +131,6 @@ function SplashScreen({ onDone }) {
           ))}
         </div>
       </div>
-
-      {/* Bottom hint */}
       <div style={{
         position: "absolute", bottom: 28,
         fontSize: 12, color: T.inkLight,
@@ -157,10 +138,9 @@ function SplashScreen({ onDone }) {
       }}>
         Setting up your experience…
       </div>
-
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
-       @keyframes splashBounce { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-7px)} }
+        @keyframes splashBounce { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-7px)} }
         @keyframes shimmer { 0%{background-position:0% center} 100%{background-position:200% center} }
       `}</style>
     </div>
@@ -178,18 +158,13 @@ function StepShell({ children, title, subtitle, back, stepNum, totalSteps = 3, o
       display: "flex", flexDirection: "column",
       fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
     }}>
-
-      {/* Gradient bar */}
       <div style={{ height: 4, background: `linear-gradient(90deg, ${T.purple}, #EC4899, #0EA5E9)` }} />
-
-      {/* Header */}
       <div style={{
         background: T.white, borderBottom: `1px solid ${T.border}`,
         padding: "14px 32px",
         display: "flex", alignItems: "center", justifyContent: "space-between",
         position: "relative",
       }}>
-        {/* Back to Welcome button — left */}
         <button
           onClick={onHome}
           style={{
@@ -204,8 +179,6 @@ function StepShell({ children, title, subtitle, back, stepNum, totalSteps = 3, o
         >
           ← Home
         </button>
-
-        {/* FunwitAI — centered absolutely */}
         <div style={{
           position: "absolute", left: "50%", transform: "translateX(-50%)",
           fontSize: 22, fontWeight: 800, letterSpacing: "-0.02em",
@@ -218,8 +191,6 @@ function StepShell({ children, title, subtitle, back, stepNum, totalSteps = 3, o
         }}>
           FunwitAI
         </div>
-
-        {/* Step pills — right */}
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           {Array.from({ length: totalSteps }).map((_, i) => (
             <div key={i} style={{
@@ -235,8 +206,6 @@ function StepShell({ children, title, subtitle, back, stepNum, totalSteps = 3, o
           </span>
         </div>
       </div>
-
-      {/* Content */}
       <div style={{
         flex: 1, display: "flex", justifyContent: "center",
         padding: "48px 24px 72px",
@@ -247,7 +216,6 @@ function StepShell({ children, title, subtitle, back, stepNum, totalSteps = 3, o
           transform: vis ? "translateY(0)" : "translateY(16px)",
           transition: "opacity 0.42s ease, transform 0.42s ease",
         }}>
-
           {back && (
             <button onClick={back} style={{
               background: "none", border: `1px solid ${T.border}`,
@@ -261,8 +229,6 @@ function StepShell({ children, title, subtitle, back, stepNum, totalSteps = 3, o
               ← Back
             </button>
           )}
-
-          {/* Badge */}
           <div style={{
             display: "inline-flex", alignItems: "center", gap: 6,
             background: T.purpleLight, borderRadius: 20,
@@ -277,24 +243,20 @@ function StepShell({ children, title, subtitle, back, stepNum, totalSteps = 3, o
             }} />
             New Student Setup
           </div>
-
           <h2 style={{
             fontSize: "clamp(22px,4vw,30px)", fontWeight: 800,
             color: T.ink, margin: "0 0 6px", letterSpacing: "-0.02em",
           }}>
             {title}
           </h2>
-
           {subtitle && (
             <p style={{ color: T.inkLight, fontSize: 15, margin: "0 0 32px" }}>
               {subtitle}
             </p>
           )}
-
           {children}
         </div>
       </div>
-
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
         @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
@@ -339,6 +301,13 @@ function Card({ onClick, children, accent, delay = 0 }) {
 
 // ── Success ─────────────────────────────────────────────────────────
 function SuccessScreen({ sel }) {
+  // sel at step 3 is a flat object — extract display strings safely
+  const pills = [
+    sel.gradeGroupLabel ?? safeStr(sel.group),
+    sel.className       ?? safeStr(sel.class),
+    sel.branchName      ?? safeStr(sel.section),
+  ].filter(Boolean);
+
   return (
     <div style={{
       minHeight: "100vh", background: T.surface,
@@ -346,10 +315,8 @@ function SuccessScreen({ sel }) {
       fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
     }}>
       <div style={{ height: 4, background: `linear-gradient(90deg, ${T.purple}, #EC4899, #0EA5E9)` }} />
-
       <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
         <div style={{ textAlign: "center", maxWidth: 400, padding: "0 24px" }}>
-
           <div style={{
             width: 72, height: 72, borderRadius: "50%",
             background: T.greenLight,
@@ -362,21 +329,18 @@ function SuccessScreen({ sel }) {
               <path d="M5 13l4 4L19 7" stroke={T.green} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
             </svg>
           </div>
-
           <h2 style={{
             fontSize: 28, fontWeight: 800, color: T.ink,
             margin: "0 0 8px", letterSpacing: "-0.02em",
           }}>
             You're all set!
           </h2>
-
           <p style={{ color: T.inkLight, fontSize: 15, margin: "0 0 28px" }}>
             Welcome to YTRY LABS AI Learning Cockpit
           </p>
-
-          {/* Summary pills */}
+          {/* Summary pills — all values are guaranteed strings */}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center", marginBottom: 36 }}>
-            {[sel.group?.label, `Class ${sel.class}`, sel.section].filter(Boolean).map((item, i) => (
+            {pills.map((item, i) => (
               <span key={i} style={{
                 background: T.purpleLight, color: T.purple,
                 padding: "6px 16px", borderRadius: 20,
@@ -386,10 +350,7 @@ function SuccessScreen({ sel }) {
               </span>
             ))}
           </div>
-
           <p style={{ color: T.inkLight, fontSize: 13 }}>Taking you to your dashboard…</p>
-
-          {/* Loading bar */}
           <div style={{
             height: 3, background: T.border, borderRadius: 2,
             marginTop: 14, overflow: "hidden",
@@ -401,7 +362,6 @@ function SuccessScreen({ sel }) {
           </div>
         </div>
       </div>
-
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800&display=swap');
         @keyframes popIn { 0%{transform:scale(0.5);opacity:0} 100%{transform:scale(1);opacity:1} }
@@ -414,30 +374,147 @@ function SuccessScreen({ sel }) {
 // ── Main ────────────────────────────────────────────────────────────
 export default function StudentOnboarding({ onComplete }) {
   const navigate = useNavigate();
-  const { logout } = useAuth();
-  const [splash, setSplash] = useState(true);
-  const [step, setStep]     = useState(0);
-  const [sel, setSel]       = useState({ group: null, class: null, section: null });
+  const { logout, completeOnboarding, setUser } = useAuth();
+  const [splash, setSplash]           = useState(true);
+  const [step, setStep]               = useState(0);
+  const [sel, setSel]                 = useState({ group: null, class: null, section: null });
+  const [schoolId, setSchoolId]       = useState("");
+  const [groups, setGroups]           = useState([]);
+  const [classes, setClasses]         = useState([]);
+  const [sections, setSections]       = useState([]);
+  const [loadingSetup, setLoadingSetup] = useState(false);
+  const [setupError, setSetupError]   = useState("");
 
-  const handleGroup   = (group)   => { setSel({ group, class: null, section: null }); setStep(1); };
-  const handleClass   = (cls)     => { setSel(s => ({ ...s, class: cls, section: null })); setStep(2); };
-  const handleSection = (section) => {
-    const final = { ...sel, section };
-    setSel(final);
-    setStep(3);
-    setTimeout(() => onComplete?.(final), 1800);
+  const readApiData = async (res, fallbackMessage) => {
+    const json = await res.json();
+    if (!json.success) throw new Error(json.message || fallbackMessage);
+    return json.data || [];
   };
+
+  useEffect(() => {
+    const loadSetup = async () => {
+      setLoadingSetup(true);
+      setSetupError("");
+      try {
+        const schools = await readApiData(await API.setup.getSchools(), "Failed to fetch schools");
+        const selectedSchool = schools[0];
+        if (!selectedSchool) throw new Error("No schools found");
+
+        setSchoolId(selectedSchool.id);
+        const [gradeGroups, branchData] = await Promise.all([
+          readApiData(await API.setup.getGradeGroups(selectedSchool.id), "Failed to fetch grade groups"),
+          readApiData(await API.setup.getBranches(selectedSchool.id), "Failed to fetch sections"),
+        ]);
+
+        console.log("GRADE GROUPS:", gradeGroups);
+        console.log("BRANCH DATA:", branchData);
+
+        setGroups(withAccent(gradeGroups));
+        setSections(withAccent(branchData.map(normalizeBranch)));
+      } catch (err) {
+        setSetupError(err.message || "Failed to load student setup");
+      }
+      setLoadingSetup(false);
+    };
+    loadSetup();
+  }, []);
+
+  const loadClasses = async (group) => {
+    setLoadingSetup(true);
+    setSetupError("");
+    try {
+      const classData = await readApiData(
+        await API.setup.getClasses(schoolId, group.id),
+        "Failed to fetch classes"
+      );
+
+      console.log("CLASS DATA:", classData);
+
+      setClasses(withAccent(classData.map(normalizeClass)));
+      return true;
+    } catch (err) {
+      setSetupError(err.message || "Failed to load classes");
+      return false;
+    } finally {
+      setLoadingSetup(false);
+    }
+  };
+
+  const handleGroup = async (group) => {
+    setSel({ group, class: null, section: null });
+    const ok = await loadClasses(group);
+    if (ok) setStep(1);
+  };
+
+  const handleClass = (cls) => {
+    setSel(s => ({ ...s, class: cls, section: null }));
+    setStep(2);
+  };
+
+const handleSection = (section) => {
+  const final = {
+    ...sel,
+    section,
+    schoolId,
+    gradeGroupId:    sel.group?.id,
+    gradeGroupLabel: safeStr(sel.group?.label ?? sel.group),
+    classId:         sel.class?.id,
+    className:       safeStr(sel.class?.name ?? sel.class),
+    grade:           safeStr(sel.class?.grade),
+    branchId:        section.id,
+    branchName:      safeStr(section.name ?? section),
+  };
+
+  console.log("🎓 Onboarding Complete - Final Profile Data:", final);
+
+  // ✅ This updates AuthContext AND localStorage with classId
+  completeOnboarding(final);
+
+  setSel(final);
+  setStep(3);
+  setTimeout(() => onComplete?.(final), 1800);
+};
 
   if (splash) return <SplashScreen onDone={() => setSplash(false)} />;
   if (step === 3) return <SuccessScreen sel={sel} />;
 
-  // Step 0 — Grade group
+  if (loadingSetup && step === 0) {
+    return (
+      <StepShell stepNum={1} title="Choose Your Grade Group"
+        subtitle="Loading your school setup..."
+        onHome={() => { logout(); navigate('/aicockpit'); }}>
+        <div style={{
+          background: T.white, border: `1px solid ${T.border}`,
+          borderRadius: 14, padding: 24, color: T.inkLight, fontWeight: 600,
+        }}>
+          Loading grade groups...
+        </div>
+      </StepShell>
+    );
+  }
+
+  if (setupError && step === 0) {
+    return (
+      <StepShell stepNum={1} title="Choose Your Grade Group"
+        subtitle="We could not load your setup options"
+        onHome={() => { logout(); navigate('/aicockpit'); }}>
+        <div style={{
+          background: T.white, border: `1px solid ${T.border}`,
+          borderRadius: 14, padding: 24, color: "#DC2626", fontWeight: 600,
+        }}>
+          {setupError}
+        </div>
+      </StepShell>
+    );
+  }
+
+  // ── Step 0 — Grade group ────────────────────────────────────────
   if (step === 0) return (
     <StepShell stepNum={1} title="Choose Your Grade Group"
       subtitle="Select the group that matches your current grade level"
       onHome={() => { logout(); navigate('/aicockpit'); }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        {CLASS_GROUPS.map((g, i) => (
+        {groups.map((g, i) => (
           <Card key={g.id} onClick={() => handleGroup(g)} accent={g.accent} delay={i * 70}>
             <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
               <div style={{
@@ -445,17 +522,21 @@ export default function StudentOnboarding({ onComplete }) {
                 background: g.accent.light,
                 display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22,
               }}>
-                {g.icon}
+                {i + 1}
               </div>
               <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 700, fontSize: 16, color: T.ink }}>{g.label}</div>
-                <div style={{ fontSize: 13, color: T.inkLight, marginTop: 2 }}>{g.desc}</div>
+                <div style={{ fontWeight: 700, fontSize: 16, color: T.ink }}>
+                  {safeStr(g.label)}
+                </div>
+                <div style={{ fontSize: 13, color: T.inkLight, marginTop: 2 }}>
+                  {safeStr(g.desc)}
+                </div>
               </div>
               <div style={{
                 fontSize: 12, color: g.accent.base, background: g.accent.light,
                 padding: "4px 12px", borderRadius: 20, fontWeight: 600, whiteSpace: "nowrap",
               }}>
-                {g.classes.length} grades
+                {g.gradeCount || g.grades?.length || 0} grades
               </div>
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
                 <path d="M9 18l6-6-6-6" stroke={T.inkLight} strokeWidth="2" strokeLinecap="round"/>
@@ -467,60 +548,69 @@ export default function StudentOnboarding({ onComplete }) {
     </StepShell>
   );
 
-  // Step 1 — Class
+  // ── Step 1 — Class ──────────────────────────────────────────────
   if (step === 1) {
     const g = sel.group;
     return (
       <StepShell stepNum={2} title="Select Your Class"
-        subtitle={`You selected ${g.label} — now pick your class`}
+        subtitle={`You selected ${safeStr(g?.label)} — now pick your class`}
         back={() => setStep(0)}
         onHome={() => { logout(); navigate('/aicockpit'); }}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 12 }}>
-          {g.classes.map((cls, i) => (
-            <Card key={cls} onClick={() => handleClass(cls)} accent={g.accent} delay={i * 55}>
-              <div style={{ textAlign: "center", padding: "14px 0" }}>
-                <div style={{
-                  fontSize: 38, fontWeight: 800, color: g.accent.base,
-                  lineHeight: 1, letterSpacing: "-0.02em",
-                }}>
-                  {cls}
+          {loadingSetup && (
+            <div style={{ gridColumn: "1 / -1", color: T.inkLight, fontWeight: 600 }}>Loading classes...</div>
+          )}
+          {!loadingSetup && classes.length === 0 && (
+            <div style={{ gridColumn: "1 / -1", color: T.inkLight, fontWeight: 600 }}>No classes found for this grade group.</div>
+          )}
+          {classes.map((cls, i) => {
+            const acc = cls.accent || g.accent;
+            // grade might be a nested object — extract safely
+            const gradeDisplay = safeStr(cls.grade) || safeStr(cls.name).replace(/\D/g, "") || "?";
+            const nameDisplay  = safeStr(cls.name) || safeStr(cls.grade);
+            return (
+              <Card key={cls.id} onClick={() => handleClass(cls)} accent={acc} delay={i * 55}>
+                <div style={{ textAlign: "center", padding: "14px 0" }}>
+                  <div style={{
+                    fontSize: 38, fontWeight: 800, color: acc.base,
+                    lineHeight: 1, letterSpacing: "-0.02em",
+                  }}>
+                    {gradeDisplay}
+                  </div>
+                  <div style={{ color: T.inkLight, fontSize: 12, marginTop: 6, fontWeight: 500 }}>
+                    {nameDisplay}
+                  </div>
                 </div>
-                <div style={{ color: T.inkLight, fontSize: 12, marginTop: 6, fontWeight: 500 }}>
-                  Class {cls}
-                </div>
-              </div>
-            </Card>
-          ))}
+              </Card>
+            );
+          })}
         </div>
       </StepShell>
     );
   }
 
-  // Step 2 — Section
+  // ── Step 2 — Section ────────────────────────────────────────────
   if (step === 2) {
-    const cls      = sel.class;
-    const isSenior = cls === "11" || cls === "12";
-    const sections = isSenior ? SECTIONS_SENIOR[cls] : SECTIONS_GENERAL;
+    const cls = sel.class;
+    const clsName = safeStr(cls?.name ?? cls);
 
     return (
       <StepShell stepNum={3}
-        title={isSenior ? "Choose Your Stream" : "Choose Your Section"}
-        subtitle={isSenior
-          ? `Class ${cls} — Select your academic stream`
-          : `Class ${cls} — Select your section`}
+        title="Choose Your Section"
+        subtitle={`${clsName} — Select your section`}
         back={() => setStep(1)}
         onHome={() => { logout(); navigate('/aicockpit'); }}>
-        <div style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(2, 1fr)",
-          gap: 16,
-        }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 16 }}>
+          {sections.length === 0 && (
+            <div style={{ gridColumn: "1 / -1", color: T.inkLight, fontWeight: 600 }}>No sections found for this school.</div>
+          )}
           {sections.map((sec, i) => {
-            const acc = ACCENT_COLORS[i % ACCENT_COLORS.length];
+            const acc = sec.accent || ACCENT_COLORS[i % ACCENT_COLORS.length];
+            // name might be an object — extract safely
+            const secName = safeStr(sec.name ?? sec);
             return (
-              <Card key={sec} onClick={() => handleSection(sec)} accent={acc} delay={i * 55}>
+              <Card key={sec.id} onClick={() => handleSection(sec)} accent={acc} delay={i * 55}>
                 <div style={{ padding: "28px 24px" }}>
-                  {/* SVG Icon */}
                   <div style={{
                     width: 52, height: 52, borderRadius: 14,
                     background: acc.light,
@@ -546,17 +636,13 @@ export default function StudentOnboarding({ onComplete }) {
                       </svg>
                     )}
                   </div>
-
-                  {/* Colored large text like before */}
                   <div style={{
                     fontSize: 22, fontWeight: 800,
                     color: acc.base, lineHeight: 1.2,
                     letterSpacing: "-0.015em", marginBottom: 8,
                   }}>
-                    {sec}
+                    {secName}
                   </div>
-
-                  {/* Subtitle */}
                   <div style={{
                     color: T.inkLight, fontSize: 12, fontWeight: 500,
                     display: "flex", alignItems: "center", gap: 6,
@@ -565,7 +651,7 @@ export default function StudentOnboarding({ onComplete }) {
                       width: 6, height: 6, borderRadius: "50%",
                       background: acc.base, display: "inline-block", flexShrink: 0,
                     }} />
-                    {isSenior ? "Academic Stream" : "Campus Location"}
+                    Campus Location
                   </div>
                 </div>
               </Card>

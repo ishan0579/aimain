@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTheme } from '../context/ThemeContext';
+import { API } from '../lib/api';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FileText, Download, Search, Trash2, Eye,
@@ -9,17 +10,6 @@ import {
   TrendingUp, Filter
 } from 'lucide-react';
 
-const mockPdfs = [
-  { id: 1, title: 'AI Project Phase 1 — Research Report', subject: 'Project', uploadedAt: '2025-03-19', size: '2.4 MB', pages: 18, status: 'reviewed', downloads: 2, tags: ['report', 'research'], score: 88, teacher_feedback: 'Excellent structure. Conclusions could be more detailed.', fileUrl: null },
-  { id: 2, title: 'Machine Learning Notes — Week 3', subject: 'AI & ML', uploadedAt: '2025-03-15', size: '1.1 MB', pages: 9, status: 'reviewed', downloads: 5, tags: ['notes', 'ml'], score: 95, teacher_feedback: 'Outstanding notes. Very well organized.', fileUrl: null },
-  { id: 3, title: 'Python Cheatsheet — Data Structures', subject: 'Programming', uploadedAt: '2025-03-12', size: '0.5 MB', pages: 4, status: 'pending', downloads: 8, tags: ['cheatsheet', 'python'], score: null, teacher_feedback: null, fileUrl: null },
-  { id: 4, title: 'Linear Algebra Summary Sheet', subject: 'Mathematics', uploadedAt: '2025-03-08', size: '0.8 MB', pages: 6, status: 'reviewed', downloads: 3, tags: ['summary', 'math'], score: 74, teacher_feedback: 'Good effort. Some derivations are missing steps.', fileUrl: null },
-  { id: 5, title: 'EDA Project — Final Submission', subject: 'Data Science', uploadedAt: '2025-03-01', size: '3.7 MB', pages: 24, status: 'reviewed', downloads: 1, tags: ['submission', 'eda'], score: 91, teacher_feedback: 'Comprehensive analysis. Great visualizations.', fileUrl: null },
-  { id: 6, title: 'Git Workflow Documentation', subject: 'Tools', uploadedAt: '2025-02-22', size: '0.6 MB', pages: 5, status: 'pending', downloads: 4, tags: ['git', 'docs'], score: null, teacher_feedback: null, fileUrl: null },
-  { id: 7, title: 'Neural Networks — Visual Diagram Pack', subject: 'AI & ML', uploadedAt: '2025-02-15', size: '5.2 MB', pages: 12, status: 'reviewed', downloads: 7, tags: ['diagrams', 'neural nets'], score: 82, teacher_feedback: 'Very clear diagrams. Add more annotations next time.', fileUrl: null },
-  { id: 8, title: 'Project Proposal — Phase 2 Plan', subject: 'Project', uploadedAt: '2025-02-10', size: '1.3 MB', pages: 8, status: 'pending', downloads: 0, tags: ['proposal', 'planning'], score: null, teacher_feedback: null, fileUrl: null },
-];
-
 const SUBJECT_COLORS = {
   'Project':     { dot: '#f97316', bg: 'rgba(249,115,22,0.10)' },
   'AI & ML':     { dot: '#8b5cf6', bg: 'rgba(139,92,246,0.10)' },
@@ -27,6 +17,47 @@ const SUBJECT_COLORS = {
   'Mathematics': { dot: '#10b981', bg: 'rgba(16,185,129,0.10)' },
   'Data Science':{ dot: '#3b82f6', bg: 'rgba(59,130,246,0.10)' },
   'Tools':       { dot: '#ec4899', bg: 'rgba(236,72,153,0.10)' },
+};
+
+const getUploadUrl = (upload) =>
+  upload?.fileUrl ||
+  upload?.url ||
+  upload?.downloadUrl ||
+  upload?.driveUrl ||
+  upload?.file?.url ||
+  upload?.file?.fileUrl ||
+  '';
+
+const formatSize = (bytes) => {
+  const size = Number(bytes) || 0;
+  if (!size) return '—';
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+};
+
+const normalizePdfUpload = (upload, index) => {
+  const rawScore = upload.score ?? upload.marks ?? upload.evaluation?.score ?? null;
+  const numericScore = Number(rawScore);
+  const score = rawScore === null || rawScore === undefined || rawScore === '' || Number.isNaN(numericScore) ? null : numericScore;
+  const reviewed = upload.reviewStatus === 'REVIEWED' || upload.status === 'GRADED' || score !== null;
+  const projectTitle = upload.project?.title || upload.projectTitle || upload.title || 'Project Submission';
+  const fileName = upload.fileName || upload.originalName || upload.name || `${projectTitle}.pdf`;
+
+  return {
+    id: upload.id || upload._id || `${fileName}-${index}`,
+    title: fileName || projectTitle,
+    subject: upload.subject || upload.project?.subject || 'Project',
+    uploadedAt: upload.uploadedAt || upload.submittedAt || upload.createdAt || new Date().toISOString(),
+    size: formatSize(upload.sizeBytes || upload.fileSize || upload.size),
+    pages: upload.pageCount || upload.pages || '—',
+    status: reviewed ? 'reviewed' : 'pending',
+    downloads: upload.downloads || 0,
+    tags: Array.isArray(upload.tags) && upload.tags.length ? upload.tags : ['submission', 'pdf'],
+    score,
+    teacher_feedback: upload.teacherFeedback || upload.feedback || upload.evaluation?.teacherFeedback || null,
+    fileUrl: getUploadUrl(upload),
+    projectTitle,
+  };
 };
 
 const getGrade = (score) => {
@@ -39,13 +70,6 @@ const getGrade = (score) => {
 
 const triggerDownload = (pdf) => {
   if (pdf.fileUrl) { const a = document.createElement('a'); a.href = pdf.fileUrl; a.download = `${pdf.title}.pdf`; a.click(); return; }
-  const content = `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/MediaBox[0 0 595 842]/Parent 2 0 R/Resources<<>>>>endobj\nxref\n0 4\n0000000000 65535 f \ntrailer<</Size 4/Root 1 0 R>>\nstartxref\n190\n%%EOF`;
-  const blob = new Blob([content], { type: 'application/pdf' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = `${pdf.title}.pdf`;
-  document.body.appendChild(a); a.click();
-  document.body.removeChild(a); URL.revokeObjectURL(url);
 };
 
 /* ── Score ring ─────────────────────────────────── */
@@ -110,6 +134,9 @@ const UploadedPdfsPage = () => {
   const [activeMenu, setActiveMenu]       = useState(null);
   const [downloading, setDownloading]     = useState(null);
   const [expandedFeedback, setExpandedFeedback] = useState(null);
+  const [pdfs, setPdfs]                   = useState([]);
+  const [loading, setLoading]             = useState(true);
+  const [error, setError]                 = useState('');
 
   const bg   = isDark ? '#0a0f1a'  : '#f1f5f9';
   const card = isDark ? '#111827'  : '#ffffff';
@@ -118,13 +145,40 @@ const UploadedPdfsPage = () => {
   const sub  = isDark ? '#4b5563'  : '#94a3b8';
   const sub2 = isDark ? '#6b7280'  : '#64748b';
 
+  useEffect(() => {
+    let alive = true;
+
+    const loadPdfs = async () => {
+      setLoading(true);
+      setError('');
+      try {
+        const res = await API.student.getPdfs();
+        const json = await res.json();
+        if (!json.success) throw new Error(json.message || 'Failed to load uploaded PDFs');
+        const uploads = Array.isArray(json.data)
+          ? json.data
+          : (json.data?.uploads || json.data?.items || json.data?.pdfs || []);
+        if (alive) setPdfs(uploads.map(normalizePdfUpload));
+      } catch (err) {
+        console.error('Failed to load PDFs:', err);
+        if (alive) setError(err.message || 'Failed to load uploaded PDFs');
+      } finally {
+        if (alive) setLoading(false);
+      }
+    };
+
+    loadPdfs();
+    return () => { alive = false; };
+  }, []);
+
   const handleDownload = (pdf) => {
+    if (!pdf.fileUrl) return;
     setDownloading(pdf.id);
     triggerDownload(pdf);
     setTimeout(() => setDownloading(null), 2000);
   };
 
-  const filtered = mockPdfs
+  const filtered = pdfs
     .filter((p) => {
       const q = search.toLowerCase();
       const matchSearch = p.title.toLowerCase().includes(q) || p.subject.toLowerCase().includes(q) || p.tags.some(t => t.includes(q));
@@ -139,10 +193,10 @@ const UploadedPdfsPage = () => {
       return 0;
     });
 
-  const totalSize = mockPdfs.reduce((s, p) => s + parseFloat(p.size), 0).toFixed(1);
-  const reviewed  = mockPdfs.filter(p => p.status === 'reviewed').length;
+  const totalSize = pdfs.reduce((s, p) => s + (parseFloat(p.size) || 0), 0).toFixed(1);
+  const reviewed  = pdfs.filter(p => p.status === 'reviewed').length;
   const avgScore  = (() => {
-    const scored = mockPdfs.filter(p => p.score !== null);
+    const scored = pdfs.filter(p => p.score !== null);
     return scored.length ? Math.round(scored.reduce((s, p) => s + p.score, 0) / scored.length) : null;
   })();
 
@@ -180,7 +234,7 @@ const UploadedPdfsPage = () => {
                 My Uploaded PDFs
               </h1>
               <p style={{ color: sub2, fontSize: 14, margin: '6px 0 0', fontWeight: 400 }}>
-                {mockPdfs.length} documents · {reviewed} reviewed · {totalSize} MB used
+                {pdfs.length} documents · {reviewed} reviewed · {totalSize} MB used
               </p>
             </div>
           </div>
@@ -188,8 +242,8 @@ const UploadedPdfsPage = () => {
 
         {/* ── Stats ── */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 12, marginBottom: 24 }}>
-          <StatCard icon={FileText}     label="Total Files"  value={mockPdfs.length}                           accent="#8b5cf6" delay={0.04} isDark={isDark} />
-          <StatCard icon={CheckCircle2} label="Reviewed"     value={`${reviewed}/${mockPdfs.length}`}          accent="#10b981" delay={0.08} isDark={isDark} />
+          <StatCard icon={FileText}     label="Total Files"  value={pdfs.length}                               accent="#8b5cf6" delay={0.04} isDark={isDark} />
+          <StatCard icon={CheckCircle2} label="Reviewed"     value={`${reviewed}/${pdfs.length}`}              accent="#10b981" delay={0.08} isDark={isDark} />
           <StatCard icon={TrendingUp}   label="Avg Score"    value={avgScore !== null ? `${avgScore}%` : '—'}  accent="#f97316" delay={0.12} isDark={isDark} />
           <StatCard icon={HardDrive}    label="Storage Used" value={`${totalSize} MB`}                         accent="#3b82f6" delay={0.16} isDark={isDark} />
         </div>
@@ -270,7 +324,19 @@ const UploadedPdfsPage = () => {
 
         {/* ── PDF List ── */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {filtered.map((pdf, i) => {
+          {loading && (
+            <div style={{ textAlign: 'center', padding: '40px', color: sub2, fontSize: 13, background: card, borderRadius: 14, border: `1px solid ${bdr}` }}>
+              Loading submitted PDFs...
+            </div>
+          )}
+
+          {!loading && error && (
+            <div style={{ textAlign: 'center', padding: '40px', color: '#ef4444', fontSize: 13, background: card, borderRadius: 14, border: `1px solid ${bdr}` }}>
+              {error}
+            </div>
+          )}
+
+          {!loading && !error && filtered.map((pdf, i) => {
             const isExpanded = expandedFeedback === pdf.id;
             const isDown     = downloading === pdf.id;
             const subj       = SUBJECT_COLORS[pdf.subject] || { dot: '#6b7280', bg: 'rgba(107,114,128,0.1)' };
@@ -338,7 +404,7 @@ const UploadedPdfsPage = () => {
                       <span style={{ color: bdr, fontSize: 12 }}>·</span>
 
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, color: sub2 }}>
-                        <BookOpen size={11} />{pdf.pages}p
+                        <BookOpen size={11} />{pdf.pages === '—' ? '—' : `${pdf.pages}p`}
                       </span>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, color: sub2 }}>
                         <HardDrive size={11} />{pdf.size}
@@ -378,16 +444,19 @@ const UploadedPdfsPage = () => {
 
                     {/* Preview */}
                     <button className="icon-btn"
-                      style={{ width: 34, height: 34, borderRadius: 9, border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'transparent', color: sub }}>
+                      onClick={() => pdf.fileUrl && window.open(pdf.fileUrl, '_blank', 'noopener,noreferrer')}
+                      disabled={!pdf.fileUrl}
+                      style={{ width: 34, height: 34, borderRadius: 9, border: 'none', cursor: pdf.fileUrl ? 'pointer' : 'not-allowed', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'transparent', color: sub, opacity: pdf.fileUrl ? 1 : 0.55 }}>
                       <Eye size={15} />
                     </button>
 
                     {/* Download */}
-                    <motion.button whileTap={{ scale: 0.94 }} onClick={() => handleDownload(pdf)}
+                    <motion.button whileTap={{ scale: pdf.fileUrl ? 0.94 : 1 }} onClick={() => handleDownload(pdf)} disabled={!pdf.fileUrl}
                       style={{
                         display: 'inline-flex', alignItems: 'center', gap: 6,
                         padding: '7px 14px', borderRadius: 9, fontSize: 12, fontWeight: 600,
-                        border: '1px solid', cursor: 'pointer', fontFamily: 'inherit',
+                        border: '1px solid', cursor: pdf.fileUrl ? 'pointer' : 'not-allowed', fontFamily: 'inherit',
+                        opacity: pdf.fileUrl ? 1 : 0.55,
                         transition: 'all 0.15s',
                         color:      isDown ? '#10b981' : '#8b5cf6',
                         background: isDown ? (isDark ? 'rgba(16,185,129,0.12)' : 'rgba(16,185,129,0.08)') : (isDark ? 'rgba(139,92,246,0.14)' : 'rgba(139,92,246,0.08)'),
@@ -502,7 +571,7 @@ const UploadedPdfsPage = () => {
         </div>
 
         {/* Empty */}
-        {filtered.length === 0 && (
+        {!loading && !error && filtered.length === 0 && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
             style={{ textAlign: 'center', padding: '80px 24px' }}>
             <div style={{
@@ -512,8 +581,8 @@ const UploadedPdfsPage = () => {
             }}>
               <FileText size={22} style={{ color: sub }} />
             </div>
-            <p style={{ fontSize: 15, fontWeight: 600, color: sub2, margin: '0 0 4px' }}>No documents found</p>
-            <p style={{ fontSize: 13, color: sub, margin: 0 }}>Try adjusting your search or filters</p>
+            <p style={{ fontSize: 15, fontWeight: 600, color: sub2, margin: '0 0 4px' }}>No submitted PDFs found</p>
+            <p style={{ fontSize: 13, color: sub, margin: 0 }}>PDFs you submit with projects will appear here.</p>
           </motion.div>
         )}
 

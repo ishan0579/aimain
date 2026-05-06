@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import { API } from '../lib/api';
+import { useState, useEffect } from 'react';
+import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -53,11 +55,11 @@ const FEEDBACK_DATA = [
     teacherNote:
       'Alex, you are on the right track! Keep exploring real-world ML datasets to solidify these concepts.',
     questions: [
-      { no: 1, topic: 'Supervised Learning',   status: 'correct',   marks: 5, maxMarks: 5, feedback: 'Perfect answer covering all key aspects.' },
-      { no: 2, topic: 'Neural Networks',        status: 'correct',   marks: 5, maxMarks: 5, feedback: 'Great explanation of forward propagation.' },
+      { no: 1, topic: 'Supervised Learning', status: 'correct', marks: 5, maxMarks: 5, feedback: 'Perfect answer covering all key aspects.' },
+      { no: 2, topic: 'Neural Networks', status: 'correct', marks: 5, maxMarks: 5, feedback: 'Great explanation of forward propagation.' },
       { no: 3, topic: 'Reinforcement Learning', status: 'incorrect', marks: 0, maxMarks: 5, feedback: 'Confused reward shaping with policy gradient. Revisit the Bellman equation.' },
-      { no: 4, topic: 'Overfitting',            status: 'correct',   marks: 4, maxMarks: 5, feedback: 'Good but missed mentioning cross-validation as a prevention strategy.' },
-      { no: 5, topic: 'Gradient Descent',       status: 'correct',   marks: 5, maxMarks: 5, feedback: 'Excellent! Covered learning rate and convergence clearly.' },
+      { no: 4, topic: 'Overfitting', status: 'correct', marks: 4, maxMarks: 5, feedback: 'Good but missed mentioning cross-validation as a prevention strategy.' },
+      { no: 5, topic: 'Gradient Descent', status: 'correct', marks: 5, maxMarks: 5, feedback: 'Excellent! Covered learning rate and convergence clearly.' },
     ],
   },
   {
@@ -90,11 +92,11 @@ const FEEDBACK_DATA = [
     teacherNote:
       "Don't get discouraged! Dynamic programming is tough. Try solving 2–3 DP problems on a coding platform daily.",
     questions: [
-      { no: 1, topic: 'Arrays',        status: 'correct',   marks: 5, maxMarks: 5, feedback: 'Excellent handling of two-pointer technique.' },
-      { no: 2, topic: 'Linked Lists',  status: 'correct',   marks: 5, maxMarks: 5, feedback: 'Accurate reversal algorithm.' },
-      { no: 3, topic: 'Binary Trees',  status: 'incorrect', marks: 0, maxMarks: 5, feedback: 'Traversal order was wrong. Revisit DFS recursion.' },
+      { no: 1, topic: 'Arrays', status: 'correct', marks: 5, maxMarks: 5, feedback: 'Excellent handling of two-pointer technique.' },
+      { no: 2, topic: 'Linked Lists', status: 'correct', marks: 5, maxMarks: 5, feedback: 'Accurate reversal algorithm.' },
+      { no: 3, topic: 'Binary Trees', status: 'incorrect', marks: 0, maxMarks: 5, feedback: 'Traversal order was wrong. Revisit DFS recursion.' },
       { no: 4, topic: 'Dynamic Prog.', status: 'incorrect', marks: 1, maxMarks: 5, feedback: 'Partial credit for identifying subproblems but recurrence relation was incorrect.' },
-      { no: 5, topic: 'Sorting',       status: 'skipped',   marks: 0, maxMarks: 5, feedback: 'Skipped. Practice merge sort and quick sort implementations.' },
+      { no: 5, topic: 'Sorting', status: 'skipped', marks: 0, maxMarks: 5, feedback: 'Skipped. Practice merge sort and quick sort implementations.' },
     ],
   },
   {
@@ -123,11 +125,11 @@ const FEEDBACK_DATA = [
     improvements: ['Dive deeper into CSS animations and keyframes for polish'],
     teacherNote: 'Exceptional work, Alex! You are ready to tackle React and modern frontend frameworks.',
     questions: [
-      { no: 1, topic: 'HTML Semantics',    status: 'correct',   marks: 5, maxMarks: 5, feedback: 'Perfectly identified semantic elements and their accessibility roles.' },
-      { no: 2, topic: 'CSS Box Model',     status: 'correct',   marks: 5, maxMarks: 5, feedback: 'Complete and accurate answer.' },
-      { no: 3, topic: 'JavaScript DOM',    status: 'correct',   marks: 5, maxMarks: 5, feedback: 'Great event delegation explanation.' },
+      { no: 1, topic: 'HTML Semantics', status: 'correct', marks: 5, maxMarks: 5, feedback: 'Perfectly identified semantic elements and their accessibility roles.' },
+      { no: 2, topic: 'CSS Box Model', status: 'correct', marks: 5, maxMarks: 5, feedback: 'Complete and accurate answer.' },
+      { no: 3, topic: 'JavaScript DOM', status: 'correct', marks: 5, maxMarks: 5, feedback: 'Great event delegation explanation.' },
       { no: 4, topic: 'Responsive Design', status: 'incorrect', marks: 3, maxMarks: 5, feedback: 'Missed mentioning fluid grids. Media queries were correct.' },
-      { no: 5, topic: 'CSS Animations',    status: 'correct',   marks: 5, maxMarks: 5, feedback: 'Good but could elaborate on performance considerations.' },
+      { no: 5, topic: 'CSS Animations', status: 'correct', marks: 5, maxMarks: 5, feedback: 'Good but could elaborate on performance considerations.' },
     ],
   },
   {
@@ -159,11 +161,11 @@ const FEEDBACK_DATA = [
     teacherNote:
       'Spend dedicated time on ERD diagrams and normalization exercises. I have shared additional resources in the portal.',
     questions: [
-      { no: 1, topic: 'SQL Joins',     status: 'correct',   marks: 5, maxMarks: 5, feedback: 'Correct use of INNER and LEFT JOIN.' },
+      { no: 1, topic: 'SQL Joins', status: 'correct', marks: 5, maxMarks: 5, feedback: 'Correct use of INNER and LEFT JOIN.' },
       { no: 2, topic: 'Normalization', status: 'incorrect', marks: 1, maxMarks: 5, feedback: 'Confused 2NF and 3NF. Partial dependency definition was wrong.' },
-      { no: 3, topic: 'Transactions',  status: 'incorrect', marks: 0, maxMarks: 5, feedback: 'ACID properties were listed but not explained correctly.' },
-      { no: 4, topic: 'Indexing',      status: 'skipped',   marks: 0, maxMarks: 5, feedback: 'Skipped. B-tree and hash index differences are important.' },
-      { no: 5, topic: 'ER Diagrams',   status: 'correct',   marks: 4, maxMarks: 5, feedback: 'Good diagram but cardinality notation had minor errors.' },
+      { no: 3, topic: 'Transactions', status: 'incorrect', marks: 0, maxMarks: 5, feedback: 'ACID properties were listed but not explained correctly.' },
+      { no: 4, topic: 'Indexing', status: 'skipped', marks: 0, maxMarks: 5, feedback: 'Skipped. B-tree and hash index differences are important.' },
+      { no: 5, topic: 'ER Diagrams', status: 'correct', marks: 4, maxMarks: 5, feedback: 'Good diagram but cardinality notation had minor errors.' },
     ],
   },
 ];
@@ -171,14 +173,14 @@ const FEEDBACK_DATA = [
 // ─── Helpers ─────────────────────────────────────────────────────
 const getScoreTheme = (score) => {
   if (score >= 85) return { text: 'text-emerald-400', stroke: '#10b981', bg: 'bg-emerald-500/10', border: 'border-emerald-500/20', label: 'Excellent', labelColor: 'text-emerald-400' };
-  if (score >= 65) return { text: 'text-amber-400',   stroke: '#f59e0b', bg: 'bg-amber-500/10',   border: 'border-amber-500/20',   label: 'Good',      labelColor: 'text-amber-400' };
-  return                  { text: 'text-rose-400',    stroke: '#f43f5e', bg: 'bg-rose-500/10',    border: 'border-rose-500/20',    label: 'Needs Work',labelColor: 'text-rose-400' };
+  if (score >= 65) return { text: 'text-amber-400', stroke: '#f59e0b', bg: 'bg-amber-500/10', border: 'border-amber-500/20', label: 'Good', labelColor: 'text-amber-400' };
+  return { text: 'text-rose-400', stroke: '#f43f5e', bg: 'bg-rose-500/10', border: 'border-rose-500/20', label: 'Needs Work', labelColor: 'text-rose-400' };
 };
 
 const getDifficultyStyle = (d) => ({
-  Beginner:     { cls: 'bg-sky-500/10 text-sky-400 border-sky-500/20',         dot: 'bg-sky-400' },
+  Beginner: { cls: 'bg-sky-500/10 text-sky-400 border-sky-500/20', dot: 'bg-sky-400' },
   Intermediate: { cls: 'bg-violet-500/10 text-violet-400 border-violet-500/20', dot: 'bg-violet-400' },
-  Advanced:     { cls: 'bg-rose-500/10 text-rose-400 border-rose-500/20',       dot: 'bg-rose-400' },
+  Advanced: { cls: 'bg-rose-500/10 text-rose-400 border-rose-500/20', dot: 'bg-rose-400' },
 }[d] || { cls: 'bg-slate-500/10 text-slate-400 border-slate-500/20', dot: 'bg-slate-400' });
 
 const formatDate = (d) =>
@@ -187,7 +189,7 @@ const formatDate = (d) =>
 // ─── Star Rating ─────────────────────────────────────────────────
 const StarRating = ({ rating }) => (
   <div className="flex gap-0.5">
-    {[1,2,3,4,5].map(s => (
+    {[1, 2, 3, 4, 5].map(s => (
       <Star key={s} className={`w-3 h-3 ${s <= rating ? 'fill-amber-400 text-amber-400' : 'text-slate-700'}`} />
     ))}
   </div>
@@ -195,16 +197,16 @@ const StarRating = ({ rating }) => (
 
 // ─── Score Ring ───────────────────────────────────────────────────
 const ScoreRing = ({ score, size = 76 }) => {
-  const r    = (size - 10) / 2;
+  const r = (size - 10) / 2;
   const circ = 2 * Math.PI * r;
   const dash = (score / 100) * circ;
-  const st   = getScoreTheme(score);
+  const st = getScoreTheme(score);
 
   return (
     <div className="relative flex-shrink-0" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90" style={{ display: 'block' }}>
-        <circle cx={size/2} cy={size/2} r={r} stroke="rgba(255,255,255,0.05)" strokeWidth={7} fill="none" />
-        <circle cx={size/2} cy={size/2} r={r}
+        <circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(255,255,255,0.05)" strokeWidth={7} fill="none" />
+        <circle cx={size / 2} cy={size / 2} r={r}
           stroke={st.stroke} strokeWidth={7} fill="none"
           strokeDasharray={`${dash} ${circ - dash}`}
           strokeLinecap="round"
@@ -225,9 +227,8 @@ const StatCard = ({ icon: Icon, label, value, color, delay, isDark }) => (
     initial={{ opacity: 0, y: 16 }}
     animate={{ opacity: 1, y: 0 }}
     transition={{ delay, duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
-    className={`rounded-2xl p-4 border flex items-center gap-3 ${
-      isDark ? 'bg-slate-900/70 border-white/5' : 'bg-white border-slate-200'
-    }`}
+    className={`rounded-2xl p-4 border flex items-center gap-3 ${isDark ? 'bg-slate-900/70 border-white/5' : 'bg-white border-slate-200'
+      }`}
     style={{ boxShadow: isDark ? '0 4px 24px rgba(0,0,0,0.3)' : '0 2px 16px rgba(0,0,0,0.05)' }}
   >
     <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
@@ -243,11 +244,12 @@ const StatCard = ({ icon: Icon, label, value, color, delay, isDark }) => (
 
 // ─── Question Row ─────────────────────────────────────────────────
 const QuestionRow = ({ q, isDark }) => {
+  const status = q.status || 'correct';
   const statusConfig = {
-    correct:   { icon: <CheckCircle2 className="w-4 h-4 text-emerald-400" />, bg: isDark ? 'bg-emerald-500/8 border-emerald-500/15' : 'bg-emerald-50 border-emerald-100', mark: isDark ? 'bg-emerald-500/15 text-emerald-400' : 'bg-emerald-100 text-emerald-600' },
-    incorrect: { icon: <XCircle className="w-4 h-4 text-rose-400" />,         bg: isDark ? 'bg-rose-500/8 border-rose-500/15'       : 'bg-rose-50 border-rose-100',       mark: isDark ? 'bg-rose-500/15 text-rose-400'       : 'bg-rose-100 text-rose-600' },
-    skipped:   { icon: <AlertTriangle className="w-4 h-4 text-amber-400" />,  bg: isDark ? 'bg-amber-500/8 border-amber-500/15'     : 'bg-amber-50 border-amber-100',     mark: isDark ? 'bg-amber-500/15 text-amber-400'     : 'bg-amber-100 text-amber-600' },
-  }[q.status];
+    correct: { icon: <CheckCircle2 className="w-4 h-4 text-emerald-400" />, bg: isDark ? 'bg-emerald-500/8 border-emerald-500/15' : 'bg-emerald-50 border-emerald-100', mark: isDark ? 'bg-emerald-500/15 text-emerald-400' : 'bg-emerald-100 text-emerald-600' },
+    incorrect: { icon: <XCircle className="w-4 h-4 text-rose-400" />, bg: isDark ? 'bg-rose-500/8 border-rose-500/15' : 'bg-rose-50 border-rose-100', mark: isDark ? 'bg-rose-500/15 text-rose-400' : 'bg-rose-100 text-rose-600' },
+    skipped: { icon: <AlertTriangle className="w-4 h-4 text-amber-400" />, bg: isDark ? 'bg-amber-500/8 border-amber-500/15' : 'bg-amber-50 border-amber-100', mark: isDark ? 'bg-amber-500/15 text-amber-400' : 'bg-amber-100 text-amber-600' },
+  }[status] || { icon: <CheckCircle2 className="w-4 h-4 text-emerald-400" />, bg: isDark ? 'bg-emerald-500/8 border-emerald-500/15' : 'bg-emerald-50 border-emerald-100', mark: isDark ? 'bg-emerald-500/15 text-emerald-400' : 'bg-emerald-100 text-emerald-600' };
 
   return (
     <div className={`flex items-start gap-3 rounded-xl p-3.5 border ${statusConfig.bg} transition-all`}>
@@ -281,10 +283,10 @@ const FeedbackDetail = ({ item, isDark }) => (
       {/* Quick stats */}
       <div className="grid grid-cols-4 gap-2">
         {[
-          { label: 'Correct',   value: item.correct,   color: '#10b981', icon: CheckCircle2 },
+          { label: 'Correct', value: item.correct, color: '#10b981', icon: CheckCircle2 },
           { label: 'Incorrect', value: item.incorrect, color: '#f43f5e', icon: XCircle },
-          { label: 'Skipped',   value: item.skipped,   color: '#f59e0b', icon: AlertTriangle },
-          { label: 'Time',      value: item.timeTaken, color: '#38bdf8', icon: Clock },
+          { label: 'Skipped', value: item.skipped, color: '#f59e0b', icon: AlertTriangle },
+          { label: 'Time', value: item.timeTaken, color: '#38bdf8', icon: Clock },
         ].map(s => (
           <div key={s.label} className={`rounded-xl p-3 text-center border ${isDark ? 'bg-slate-800/50 border-white/5' : 'bg-slate-50 border-slate-200'}`}>
             <p className="text-base font-black" style={{ color: s.color }}>{s.value}</p>
@@ -372,7 +374,7 @@ const FeedbackDetail = ({ item, isDark }) => (
 // ─── Feedback Card ────────────────────────────────────────────────
 const FeedbackCard = ({ item, isDark, index }) => {
   const [open, setOpen] = useState(false);
-  const st   = getScoreTheme(item.score);
+  const st = getScoreTheme(item.score);
   const diff = getDifficultyStyle(item.difficulty);
 
   return (
@@ -380,11 +382,10 @@ const FeedbackCard = ({ item, isDark, index }) => {
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: index * 0.08, duration: 0.45, ease: [0.23, 1, 0.32, 1] }}
-      className={`rounded-2xl border overflow-hidden transition-all duration-300 ${
-        isDark
-          ? 'bg-slate-900/60 border-white/5 hover:border-white/10'
-          : 'bg-white border-slate-200 hover:border-slate-300'
-      }`}
+      className={`rounded-2xl border overflow-hidden transition-all duration-300 ${isDark
+        ? 'bg-slate-900/60 border-white/5 hover:border-white/10'
+        : 'bg-white border-slate-200 hover:border-slate-300'
+        }`}
       style={{ boxShadow: isDark ? '0 4px 32px rgba(0,0,0,0.35)' : '0 2px 20px rgba(0,0,0,0.06)' }}
     >
       {/* Colored top accent */}
@@ -392,9 +393,8 @@ const FeedbackCard = ({ item, isDark, index }) => {
 
       {/* Header — clickable */}
       <button onClick={() => setOpen(p => !p)} className="w-full text-left">
-        <div className={`flex items-center gap-4 px-5 py-4 transition-colors ${
-          isDark ? 'hover:bg-white/[0.015]' : 'hover:bg-slate-50/70'
-        }`}>
+        <div className={`flex items-center gap-4 px-5 py-4 transition-colors ${isDark ? 'hover:bg-white/[0.015]' : 'hover:bg-slate-50/70'
+          }`}>
 
           <ScoreRing score={item.score} size={72} />
 
@@ -411,9 +411,8 @@ const FeedbackCard = ({ item, isDark, index }) => {
                 <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${diff.cls}`}>
                   {item.difficulty}
                 </span>
-                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                  isDark ? 'bg-slate-800 text-slate-400' : 'bg-slate-100 text-slate-500'
-                }`}>
+                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${isDark ? 'bg-slate-800 text-slate-400' : 'bg-slate-100 text-slate-500'
+                  }`}>
                   {item.tag}
                 </span>
               </div>
@@ -450,9 +449,8 @@ const FeedbackCard = ({ item, isDark, index }) => {
           <motion.div
             animate={{ rotate: open ? 180 : 0 }}
             transition={{ duration: 0.25 }}
-            className={`flex-shrink-0 w-7 h-7 rounded-lg flex items-center justify-center ${
-              isDark ? 'bg-slate-800 text-slate-400' : 'bg-slate-100 text-slate-500'
-            }`}
+            className={`flex-shrink-0 w-7 h-7 rounded-lg flex items-center justify-center ${isDark ? 'bg-slate-800 text-slate-400' : 'bg-slate-100 text-slate-500'
+              }`}
           >
             <ChevronDown className="w-4 h-4" />
           </motion.div>
@@ -468,17 +466,186 @@ const FeedbackCard = ({ item, isDark, index }) => {
 
 // ─── Main Page ────────────────────────────────────────────────────
 const FeedbackPage = () => {
+  const { user } = useAuth();
   const { theme } = useTheme();
-  const isDark    = theme === 'dark';
+  const isDark = theme === 'dark';
+  const [feedbackList, setFeedbackList] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-  const avg  = Math.round(FEEDBACK_DATA.reduce((a, b) => a + b.score, 0) / FEEDBACK_DATA.length);
-  const best = Math.max(...FEEDBACK_DATA.map(d => d.score));
-  const totalQs = FEEDBACK_DATA.reduce((a, b) => a + b.totalQuestions, 0);
+  const fetchFeedback = async () => {
+    try {
+      const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
+      const classId = user?.profile?.classId || storedUser?.profile?.classId;
+      const schoolId = user?.profile?.schoolId || storedUser?.profile?.schoolId;
+
+      const res = await API.student.getProjects(classId, schoolId);
+      const json = await res.json();
+      if (!json.success) return;
+
+      const projects = json.data?.projects || [];
+
+      const submittedProjects = projects.filter(p => {
+        const status = String(p.status || '').toLowerCase();
+        return (
+          status === 'completed' ||
+          status === 'submitted' ||
+          status === 'reviewed' ||
+          status === 'graded' ||
+          p.teacherFeedback ||
+          p.feedback ||
+          p.score != null
+        );
+      });
+
+      const feedbackResults = await Promise.allSettled(
+        submittedProjects.map(async (p) => {
+          let evaluation = null;
+          let feedbackForm = null;
+
+          // Fetch teacher evaluation (scores per rubric + feedback)
+          try {
+            const evalRes = await API.student.getProjectEvaluation(p.id);
+            const evalJson = await evalRes.json();
+            if (evalJson.success) {
+              evaluation = evalJson.data?.evaluation || evalJson.data || null;
+            }
+          } catch (e) {
+            console.warn('No evaluation found for project', p.id);
+          }
+
+          // Fetch student-submitted feedback form
+          try {
+            const formRes = await API.student.getProjectFeedbackForm(p.id);
+            const formJson = await formRes.json();
+            if (formJson.success) {
+              feedbackForm = formJson.data?.feedback || formJson.data || null;
+            }
+          } catch (e) {
+            console.warn('No feedback form found for project', p.id);
+          }
+
+          // Build rubric questions from evaluation
+          const rubricQuestions = [];
+          if (evaluation) {
+            const rubricMap = [
+              { key: 'scoreClarity', no: 'R1', topic: 'Video Clarity', max: 10 },
+              { key: 'scoreExecution', no: 'R2', topic: 'Execution', max: 10 },
+              { key: 'scoreCreativity', no: 'R3', topic: 'Creativity', max: 10 },
+              { key: 'scorePdfClarity', no: 'R4', topic: 'PDF Documentation', max: 10 },
+            ];
+            rubricMap.forEach(({ key, no, topic, max }) => {
+              // check both evaluation and p (project) for score fields
+              const val = evaluation[key] ?? p[key];
+              if (val !== undefined && val !== null) {
+                rubricQuestions.push({
+                  no,
+                  topic,
+                  status: val >= max * 0.6 ? 'correct' : 'incorrect',
+                  marks: val,
+                  maxMarks: max,
+                  feedback: evaluation[`${key}Feedback`] || evaluation.teacherFeedback || '',
+                });
+              }
+            });
+          }
+
+          // Build student-answered feedback questions
+          const answers = feedbackForm?.answers || feedbackForm?.responses || [];
+          const studentFeedbackQuestions = answers.map((a, i) => ({
+            no: i + 1,
+            topic: a.question || `Session Feedback Q${i + 1}`,
+            status: 'correct',
+            marks: '-',
+            maxMarks: '-',
+            feedback: a.answer || 'No response provided.',
+          }));
+
+          // Resolve teacher feedback text — check multiple possible field names
+          const teacherFeedbackText =
+            evaluation?.feedbackPositive
+              ? `${evaluation.feedbackPositive}${evaluation.feedbackProTip ? ' — Pro Tip: ' + evaluation.feedbackProTip : ''}`
+              : evaluation?.teacherFeedback ||
+              evaluation?.feedback ||
+              evaluation?.comments ||
+              p.teacherFeedback ||
+              p.feedback ||
+              'Your project has been submitted and is awaiting teacher review.';
+
+          // Resolve strengths/improvements from evaluation
+          const strengths = evaluation?.strengths
+            ? (Array.isArray(evaluation.strengths) ? evaluation.strengths : [evaluation.strengths])
+            : [];
+          const improvements = evaluation?.improvements || evaluation?.areasOfImprovement
+            ? (Array.isArray(evaluation?.improvements || evaluation?.areasOfImprovement)
+              ? (evaluation?.improvements || evaluation?.areasOfImprovement)
+              : [evaluation?.improvements || evaluation?.areasOfImprovement])
+            : [];
+
+          // Resolve score — prefer evaluation score, fallback to project score
+          const rawScore = evaluation?.score ?? evaluation?.totalScore ?? evaluation?.averageScore ?? p.score ?? p.totalScore ?? null;
+          const score = rawScore != null ? Number(rawScore) : 0;
+
+          return {
+            id: p.id,
+            testTitle: p.title,
+            subject: p.phase || 'Project',
+            date: evaluation?.createdAt || evaluation?.updatedAt || p.reviewedAt || p.submittedAt || p.uploadedAt || p.updatedAt || new Date().toISOString(),
+            score,
+            maxScore: 100,
+            timeTaken: p.durationHours ? `${p.durationHours} hr` : '—',
+            totalQuestions: rubricQuestions.length + studentFeedbackQuestions.length,
+            correct: rubricQuestions.filter(q => q.status === 'correct').length,
+            incorrect: rubricQuestions.filter(q => q.status === 'incorrect').length,
+            skipped: 0,
+            rating: feedbackForm?.rating || evaluation?.rating || 5,
+            difficulty: p.level || 'Beginner',
+            tag: p.phase || 'AI',
+            overallFeedback: teacherFeedbackText,
+            strengths,
+            improvements,
+            teacherNote: teacherFeedbackText,
+            questions: rubricQuestions.length > 0
+              ? [...rubricQuestions, ...studentFeedbackQuestions]
+              : studentFeedbackQuestions.length > 0
+                ? studentFeedbackQuestions
+                : [{ no: 1, topic: 'Submission', status: 'correct', marks: '-', maxMarks: '-', feedback: 'Project submitted and awaiting teacher review.' }],
+          };
+        })
+      );
+
+      const valid = feedbackResults
+        .filter(r => r.status === 'fulfilled' && r.value !== null)
+        .map(r => r.value);
+
+      setFeedbackList(valid);
+    } catch (err) {
+      console.error('Error fetching feedback:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => {
+    fetchFeedback();
+  }, [user]);
+
+  if (loading) return (
+    <div className={`flex items-center justify-center h-full ${isDark ? 'bg-slate-950' : 'bg-slate-50'}`}>
+      <div className="text-center">
+        <div className="w-10 h-10 border-[3px] border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+        <p className={`text-sm ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Loading feedback…</p>
+      </div>
+    </div>
+  );
+
+  const avg = feedbackList.length
+    ? Math.round(feedbackList.reduce((a, b) => a + b.score, 0) / feedbackList.length)
+    : 0;
+  const best = feedbackList.length ? Math.max(...feedbackList.map(d => d.score)) : 0;
+  const totalQs = feedbackList.reduce((a, b) => a + b.totalQuestions, 0);
 
   return (
     <div className={`min-h-full p-6 ${isDark ? 'bg-slate-950' : 'bg-slate-50'}`}>
-
-      {/* Header */}
+      {/* Header — keep exactly as is */}
       <motion.div
         initial={{ opacity: 0, y: -12 }}
         animate={{ opacity: 1, y: 0 }}
@@ -486,9 +653,8 @@ const FeedbackPage = () => {
         className="mb-6"
       >
         <div className="flex items-center gap-3 mb-1">
-          <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-            isDark ? 'bg-indigo-500/15 border border-indigo-500/20' : 'bg-indigo-600 shadow-lg shadow-indigo-200'
-          }`}>
+          <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${isDark ? 'bg-indigo-500/15 border border-indigo-500/20' : 'bg-indigo-600 shadow-lg shadow-indigo-200'
+            }`}>
             <Brain className={`w-5 h-5 ${isDark ? 'text-indigo-400' : 'text-white'}`} />
           </div>
           <div>
@@ -496,7 +662,7 @@ const FeedbackPage = () => {
               My Feedback
             </h1>
             <p className={`text-xs ${isDark ? 'text-slate-500' : 'text-slate-500'}`}>
-              Detailed review of all your submitted tests
+              Detailed review of all your submitted projects
             </p>
           </div>
         </div>
@@ -504,19 +670,26 @@ const FeedbackPage = () => {
 
       {/* Summary stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-        <StatCard icon={Trophy}   label="Tests Completed" value={FEEDBACK_DATA.length} color="#6366f1" delay={0.05} isDark={isDark} />
-        <StatCard icon={Target}   label="Average Score"   value={`${avg}%`}            color={avg >= 85 ? '#10b981' : avg >= 65 ? '#f59e0b' : '#f43f5e'} delay={0.1} isDark={isDark} />
-        <StatCard icon={Zap}      label="Best Score"      value={`${best}%`}           color="#f59e0b" delay={0.15} isDark={isDark} />
-        <StatCard icon={BookOpen} label="Total Questions" value={totalQs}              color="#38bdf8" delay={0.2}  isDark={isDark} />
+        <StatCard icon={Trophy} label="Projects Reviewed" value={feedbackList.length} color="#6366f1" delay={0.05} isDark={isDark} />
+        <StatCard icon={Target} label="Average Score" value={`${avg}%`} color={avg >= 85 ? '#10b981' : avg >= 65 ? '#f59e0b' : '#f43f5e'} delay={0.1} isDark={isDark} />
+        <StatCard icon={Zap} label="Best Score" value={`${best}%`} color="#f59e0b" delay={0.15} isDark={isDark} />
+        <StatCard icon={BookOpen} label="Total Answers" value={totalQs} color="#38bdf8" delay={0.2} isDark={isDark} />
       </div>
 
-      {/* Cards */}
-      <div className="space-y-3">
-        {FEEDBACK_DATA.map((item, i) => (
-          <FeedbackCard key={item.id} item={item} isDark={isDark} index={i} />
-        ))}
-      </div>
-
+      {/* Cards or empty state */}
+      {feedbackList.length === 0 ? (
+        <div className={`text-center py-20 rounded-2xl border ${isDark ? 'bg-slate-900/40 border-slate-800 text-slate-600' : 'bg-white border-slate-100 text-slate-400'}`}>
+          <Brain className="w-10 h-10 mx-auto mb-3 opacity-20" />
+          <p className="text-sm font-medium">No feedback submitted yet</p>
+          <p className="text-xs mt-1 opacity-60">Complete and submit a project to see your feedback here</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {feedbackList.map((item, i) => (
+            <FeedbackCard key={item.id} item={item} isDark={isDark} index={i} />
+          ))}
+        </div>
+      )}
     </div>
   );
 };

@@ -17,7 +17,7 @@ import ProfilePage from './pages/ProfilePage';
 import AssessmentsPage from './pages/AssessmentsPage';
 import AdminDashboard from './pages/AdminDashboard';
 import TeacherDashboard from './pages/TeacherDashboard';
-import StudentOnboarding from './components/StudentOnboarding';
+// import StudentOnboarding from './components/StudentOnboarding';
 import '@/App.css';
 import VideosPage from './pages/VideosPage';
 import UploadedPdfsPage from './pages/UploadedPdfsPage';
@@ -45,45 +45,40 @@ const ProtectedRoute = ({ children, allowedRoles }) => {
 };
 
 // Handles the onboarding gate for new students
-const OnboardingRoute = () => {
-  const { user, completeOnboarding, loading } = useAuth();
+// Handles the onboarding gate for new students
+// const OnboardingRoute = () => {
+//   const { user, completeOnboarding, loading } = useAuth();
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-screen bg-slate-950">
-        <div className="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
-      </div>
-    );
-  }
+//   if (loading) {
+//     return (
+//       <div className="flex items-center justify-center h-screen bg-slate-950">
+//         <div className="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
+//       </div>
+//     );
+//   }
 
-  // Not logged in → back to welcome
-  if (!user) return <Navigate to="/" replace />;
+//   if (!user) return <Navigate to="/" replace />;
 
-  // // Not a student or already done onboarding → go to dashboard
-  // if (user.role !== 'student' || !user.isNewUser) {
-  //   return <Navigate to="/student/dashboard" replace />;
-  // }
-
-  return (
-    <StudentOnboarding
-      onComplete={(profile) => {
-        completeOnboarding(profile);
-        // Force a page navigation so App re-evaluates user state
-        window.location.href = '/aicockpit/student/dashboard';
-      }}
-    />
-  );
-};
+//   return (
+//     <StudentOnboarding
+//       onComplete={(profile) => {
+//         // ✅ completeOnboarding now saves classId into user.profile (from AuthContext fix)
+//         completeOnboarding(profile);
+//         // ✅ Hard redirect so AuthContext re-reads the updated user from localStorage
+//         window.location.href = '/aicockpit/student/dashboard';
+//       }}
+//     />
+//   );
+// };
 
 function AppContent() {
   const { user } = useAuth();
 
   // Decide where to send a logged-in user hitting "/"
-  const getDefaultRedirect = () => {
-    if (!user) return <WelcomePage />;
-    if (user.role === 'student' && user.isNewUser) return <Navigate to="/onboarding" replace />;
-    return <Navigate to={`/${user.role}/dashboard`} replace />;
-  };
+const getDefaultRedirect = () => {
+  if (!user) return <WelcomePage />;
+  return <Navigate to={`/${user.role}/dashboard`} replace />;
+};
 
   return (
     <div className="App">
@@ -93,7 +88,7 @@ function AppContent() {
         <Route path="/" element={getDefaultRedirect()} />
 
         {/* Onboarding — new students only */}
-        <Route path="/onboarding" element={<OnboardingRoute />} />
+        {/* <Route path="/onboarding" element={<OnboardingRoute />} /> */}
 
         {/* Student Routes */}
         <Route

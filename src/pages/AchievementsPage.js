@@ -1,11 +1,50 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import { motion } from 'framer-motion';
-import { Medal, Star, Flame, Zap, Trophy, Target, Sparkles, Crown } from 'lucide-react';
+import { Medal, Star, Flame, Zap, Trophy, Target, Sparkles, Crown, Download, Award, Clock, FileCheck } from 'lucide-react';
+import { API, fetchWithAuth } from '../lib/api';
 
 const AchievementsPage = () => {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
+  const [certificates, setCertificates] = useState([]);
+  const [certsLoading, setCertsLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchCerts = async () => {
+      try {
+        const res = await API.student.getCertificates();
+        const json = await res.json();
+        if (json.success) setCertificates(json.data || []);
+      } catch (err) {
+        console.error('Failed to fetch certificates:', err);
+      } finally {
+        setCertsLoading(false);
+      }
+    };
+    fetchCerts();
+  }, []);
+
+  const handleDownload = async (certId, title) => {
+    try {
+      // Typically the download endpoint might return a file directly
+      // If it's a PDF, we can use fetchWithAuth to get the blob
+      const res = await API.student.getCertificateById(certId);
+      if (!res.ok) throw new Error('Download failed');
+      
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${title.replace(/\s+/g, '_')}_Certificate.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    } catch (err) {
+      console.error('Download error:', err);
+    }
+  };
 
   const achievements = [
     { id: 1, title: 'First Steps', description: 'Complete your first project', icon: Target, color: 'indigo', unlocked: true, xp: 50 },
@@ -37,7 +76,9 @@ const AchievementsPage = () => {
 
   return (
     <div data-testid="achievements-page" className={`min-h-full p-6 ${isDark ? 'bg-slate-950' : 'bg-slate-50'}`}>
-      <div className="max-w-5xl mx-auto">
+      <div className="max-w-5xl mx-auto space-y-10">
+        
+        {/* Achievements Section */}
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
           <div className="flex items-center justify-between mb-6">
             <h1 className={`text-3xl font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>Achievements</h1>
@@ -103,6 +144,82 @@ const AchievementsPage = () => {
             })}
           </div>
         </motion.div>
+
+        {/* Certificates Section */}
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
+          <div className="flex items-center gap-3 mb-6">
+            <Award className={`w-8 h-8 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
+            <h2 className={`text-2xl font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>Certificates</h2>
+          </div>
+
+          {certsLoading ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {[1, 2].map(i => (
+                <div key={i} className={`h-32 rounded-xl animate-pulse ${isDark ? 'bg-slate-900' : 'bg-slate-200'}`} />
+              ))}
+            </div>
+          ) : certificates.length === 0 ? (
+            <div className={`rounded-2xl border-2 border-dashed p-10 text-center ${
+              isDark ? 'border-slate-800 bg-slate-900/20' : 'border-slate-200 bg-white'
+            }`}>
+              <FileCheck className={`w-12 h-12 mx-auto mb-3 opacity-20 ${isDark ? 'text-slate-400' : 'text-slate-600'}`} />
+              <p className={`text-lg font-medium ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
+                No certificates earned yet. Complete your projects to unlock them!
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {certificates.map((cert, index) => (
+                <motion.div
+                  key={cert.id}
+                  initial={{ opacity: 0, scale: 0.95 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ delay: 0.3 + index * 0.05 }}
+                  className={`rounded-xl border p-5 group transition-all ${
+                    isDark 
+                      ? 'bg-slate-900/50 border-slate-700 hover:border-emerald-500/30' 
+                      : 'bg-white border-slate-200 hover:border-emerald-500/30 shadow-sm hover:shadow-md'
+                  }`}
+                >
+                  <div className="flex items-start gap-4">
+                    <div className={`w-16 h-16 rounded-lg flex items-center justify-center flex-shrink-0 ${
+                      isDark ? 'bg-emerald-500/10 text-emerald-400' : 'bg-emerald-50 text-emerald-600'
+                    }`}>
+                      <Award className="w-9 h-9" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <h3 className={`font-bold truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                        {cert.title || 'Course Certificate'}
+                      </h3>
+                      <p className={`text-sm mb-3 truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                        {cert.programName || 'AI Training Program'}
+                      </p>
+                      
+                      <div className="flex items-center gap-4 text-xs font-medium">
+                        <div className="flex items-center gap-1.5 text-slate-400">
+                          <Clock className="w-3.5 h-3.5" />
+                          {new Date(cert.issuedAt || cert.createdAt).toLocaleDateString()}
+                        </div>
+                        <button
+                          onClick={() => handleDownload(cert.id, cert.title)}
+                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors ${
+                            isDark 
+                              ? 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30' 
+                              : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                          }`}
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          Download
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </motion.div>
+              ))}
+            </div>
+          )}
+        </motion.div>
+
       </div>
     </div>
   );

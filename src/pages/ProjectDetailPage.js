@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { STATIC_PROJECTS, STATIC_PROGRESS } from '../lib/staticData';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { API } from '../lib/api';
 import {
   ArrowLeft, Play, BookOpen, Target, Lightbulb, Wrench,
   CheckCircle, ExternalLink, Clock, Sparkles, FileText,
@@ -37,13 +38,70 @@ const AI_TOOL_URLS = {
   'Hugging Face':      'https://huggingface.co',
 };
 
+const toDisplayText = (value) => {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (typeof value === 'object') {
+    return value.name || value.title || value.label || value.text || value.value || '';
+  }
+  return '';
+};
+
+const normalizeList = (value) => {
+  if (!value) return [];
+  const list = Array.isArray(value) ? value : String(value).split(',');
+  return list.map(toDisplayText).map(item => item.trim()).filter(Boolean);
+};
+
 const getToolUrl = (toolName) => {
-  if (AI_TOOL_URLS[toolName]) return AI_TOOL_URLS[toolName];
-  const lower = toolName.toLowerCase();
+  const toolText = toDisplayText(toolName);
+  if (!toolText) return null;
+  if (AI_TOOL_URLS[toolText]) return AI_TOOL_URLS[toolText];
+  const lower = toolText.toLowerCase();
   for (const [key, url] of Object.entries(AI_TOOL_URLS)) {
     if (lower.includes(key.toLowerCase()) || key.toLowerCase().includes(lower)) return url;
   }
   return null;
+};
+
+const normalizeText = (value = '') => toDisplayText(value).toLowerCase().replace(/['"]/g, '').trim();
+
+const mapApiProjectToDetail = (apiProject) => {
+  const staticMatch = STATIC_PROJECTS.find(p =>
+    p.id === apiProject.id ||
+    normalizeText(p.title) === normalizeText(apiProject.title)
+  );
+
+  let durationLabel = '2 hours';
+  if (apiProject.durationHours) {
+    durationLabel = `${apiProject.durationHours} hours`;
+  } else if (apiProject.durationMinutes) {
+    durationLabel = `${apiProject.durationMinutes} mins`;
+  } else if (apiProject.estimated_time || staticMatch?.estimated_time) {
+    durationLabel = apiProject.estimated_time || staticMatch?.estimated_time;
+  }
+
+  return {
+    ...(staticMatch || {}),
+    id: apiProject.id,
+    title: apiProject.title || staticMatch?.title || 'Untitled Project',
+    description: apiProject.description || staticMatch?.description || '',
+    mission: apiProject.mission || staticMatch?.mission || apiProject.description || '',
+    learning_objectives: normalizeList(apiProject.learningOutcomes || apiProject.learning_objectives || staticMatch?.learning_objectives || []),
+    key_concepts: normalizeList(apiProject.concepts || apiProject.key_concepts || staticMatch?.key_concepts || []),
+    ai_tools: normalizeList(apiProject.aiTools || apiProject.ai_tools || staticMatch?.ai_tools || []),
+    year: apiProject.phase || staticMatch?.year || 'Year 1',
+    order: apiProject.number || apiProject.sortOrder || apiProject.order || staticMatch?.order || 1,
+    estimated_time: durationLabel,
+    difficulty: apiProject.level || apiProject.difficulty || staticMatch?.difficulty || 'Beginner',
+    video_url: apiProject.videoUrl || apiProject.video_url || staticMatch?.video_url || '',
+    pdf_url: apiProject.pdfUrl || apiProject.pdf_url || staticMatch?.pdf_url || '',
+    meet_url: apiProject.meetUrl || apiProject.meet_url || staticMatch?.meet_url || '',
+    content: apiProject.content || staticMatch?.content || apiProject.description || '',
+    instructions: apiProject.instructions || staticMatch?.instructions || '',
+    status: apiProject.status || staticMatch?.status,
+  };
 };
 
 // ── Google Classroom share URL builder ──────────────────────────────────────
@@ -70,6 +128,7 @@ const ProjectDetailPage = () => {
   const [activeTab, setActiveTab]     = useState('briefing');
   const [submissionUrl, setSubmissionUrl] = useState('');
   const [submitting, setSubmitting]   = useState(false);
+  const [evaluation, setEvaluation]   = useState(null);
 
   // ── NEW: PDF upload state ──
   const [pdfFile, setPdfFile]         = useState(null);    // File object
@@ -79,13 +138,51 @@ const ProjectDetailPage = () => {
   const isDark = theme === 'dark';
 
   const fetchProject = useCallback(async () => {
+    setLoading(true);
     try {
-      const found = STATIC_PROJECTS.find(p => p.id === projectId);
-      if (!found) throw new Error('Project not found');
-      setProject(found);
+      const currentRes = await API.student.getCurrentProject();
+      const currentJson = await currentRes.json();
+      const currentProject = currentJson.success ? currentJson.data?.project : null;
+
+      let foundProject = null;
+
+      if (currentProject?.id === projectId) {
+        foundProject = mapApiProjectToDetail(currentProject);
+      } else {
+        const projectsRes = await API.student.getProjects();
+        const projectsJson = await projectsRes.json();
+        const apiProject = projectsJson.success
+          ? (projectsJson.data?.projects || []).find(p => p.id === projectId)
+          : null;
+
+        if (apiProject) {
+          foundProject = mapApiProjectToDetail(apiProject);
+        } else {
+          const staticProject = STATIC_PROJECTS.find(p => p.id === projectId);
+          if (staticProject) {
+            foundProject = staticProject;
+          }
+        }
+      }
+
+      if (!foundProject) throw new Error('Project not found');
+      setProject(foundProject);
+
+      // Fetch evaluation data
+      try {
+        const gradesRes = await API.student.getGrades('type=projects');
+        const gradesJson = await gradesRes.json();
+        if (gradesJson.success) {
+          const ev = (gradesJson.data?.projects || gradesJson.data?.grades?.projects || []).find(g => g.projectId === projectId);
+          setEvaluation(ev);
+        }
+      } catch (err) {
+        console.warn('Could not fetch evaluation:', err);
+      }
     } catch (error) {
       console.error('Error fetching project:', error);
       toast.error('Failed to load project');
+      setProject(null);
     } finally {
       setLoading(false);
     }
@@ -173,6 +270,9 @@ const ProjectDetailPage = () => {
     { id: 'training', label: 'Training', icon: BookOpen    },
     { id: 'submit',   label: 'Submit',   icon: CheckCircle },
   ];
+  if (evaluation) {
+    tabs.push({ id: 'evaluation', label: 'Evaluation', icon: GraduationCap });
+  }
 
   return (
     <div data-testid="project-detail-page" className={`min-h-full ${isDark ? 'bg-slate-950' : 'bg-slate-50'}`}>
@@ -695,6 +795,88 @@ const ProjectDetailPage = () => {
             <div className={`rounded-lg p-4 text-sm ${isDark ? 'bg-amber-500/10 border border-amber-500/20 text-amber-300' : 'bg-amber-50 border border-amber-200 text-amber-800'}`}>
               <strong>Note:</strong> Your project will be reviewed by your AI Lab Trainer. Once graded, the next project will be automatically unlocked!
             </div>
+          </motion.div>
+        )}
+
+        {/* ════ EVALUATION ════ */}
+        {activeTab === 'evaluation' && evaluation && (
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
+            <div className={`rounded-xl border p-6 ${isDark ? 'bg-slate-900/50 border-slate-800' : 'bg-white border-slate-200'}`}>
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h2 className={`text-xl font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>Instructor Evaluation</h2>
+                  <p className={`text-sm ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>Graded on {new Date(evaluation.reviewedAt || evaluation.updatedAt || Date.now()).toLocaleDateString()}</p>
+                </div>
+                <div className={`text-right px-4 py-2 rounded-2xl ${isDark ? 'bg-indigo-500/10' : 'bg-indigo-50'}`}>
+                  <div className={`text-2xl font-black ${isDark ? 'text-indigo-400' : 'text-indigo-600'}`}>
+                    {Math.round(evaluation.averageScore || evaluation.score)}/5
+                  </div>
+                  <div className={`text-[10px] font-bold uppercase tracking-wider ${isDark ? 'text-indigo-400/60' : 'text-indigo-600/60'}`}>
+                    Overall Score
+                  </div>
+                </div>
+              </div>
+
+              {/* Rubric Breakdown */}
+              {evaluation.rubric && (
+                <div className="mb-8">
+                  <h3 className={`text-xs font-bold uppercase tracking-widest mb-4 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>Rubric Breakdown</h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {Object.entries(evaluation.rubric).map(([key, val]) => (
+                      <div key={key} className="space-y-1.5">
+                        <div className="flex justify-between text-xs font-medium">
+                          <span className={isDark ? 'text-slate-400' : 'text-slate-600'}>{key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase())}</span>
+                          <span className={isDark ? 'text-white' : 'text-slate-900'}>{val}/5</span>
+                        </div>
+                        <div className={`h-1.5 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`}>
+                          <motion.div
+                            initial={{ width: 0 }}
+                            animate={{ width: `${(val / 5) * 100}%` }}
+                            transition={{ duration: 1, ease: "easeOut" }}
+                            className="h-full bg-indigo-500"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Qualitative Feedback */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {evaluation.feedbackPositive && (
+                  <div className={`p-4 rounded-xl border ${isDark ? 'bg-emerald-500/5 border-emerald-500/20' : 'bg-emerald-50 border-emerald-100'}`}>
+                    <div className="flex items-center gap-2 mb-2">
+                      <CheckCircle className="w-4 h-4 text-emerald-500" />
+                      <span className={`text-sm font-bold ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>What Went Well</span>
+                    </div>
+                    <p className={`text-sm leading-relaxed ${isDark ? 'text-emerald-300/80' : 'text-emerald-800'}`}>{evaluation.feedbackPositive}</p>
+                  </div>
+                )}
+                {evaluation.feedbackProTip && (
+                  <div className={`p-4 rounded-xl border ${isDark ? 'bg-amber-500/5 border-amber-500/20' : 'bg-amber-50 border-amber-100'}`}>
+                    <div className="flex items-center gap-2 mb-2">
+                      <Lightbulb className="w-4 h-4 text-amber-500" />
+                      <span className={`text-sm font-bold ${isDark ? 'text-amber-400' : 'text-amber-700'}`}>Pro Tip for Growth</span>
+                    </div>
+                    <p className={`text-sm leading-relaxed ${isDark ? 'text-amber-300/80' : 'text-amber-800'}`}>{evaluation.feedbackProTip}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Showcase Candidate */}
+            {evaluation.isShowcaseCandidate && (
+              <div className={`p-4 rounded-xl border flex items-center gap-3 ${isDark ? 'bg-purple-500/10 border-purple-500/20' : 'bg-purple-50 border-purple-100'}`}>
+                <div className={`w-10 h-10 rounded-full flex items-center justify-center ${isDark ? 'bg-purple-500/20' : 'bg-purple-100'}`}>
+                  <Trophy className="w-5 h-5 text-purple-500" />
+                </div>
+                <div>
+                  <div className={`text-sm font-bold ${isDark ? 'text-purple-300' : 'text-purple-900'}`}>Hall of Fame Candidate</div>
+                  <div className={`text-xs ${isDark ? 'text-purple-400/80' : 'text-purple-700/80'}`}>Your trainer flagged this project as an exceptional submission!</div>
+                </div>
+              </div>
+            )}
           </motion.div>
         )}
       </div>

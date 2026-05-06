@@ -15,6 +15,20 @@ export const STATIC_USERS = {
     current_project_id: "proj-002",
     completed_projects: ["proj-001"]
   },
+  "ishan.shamra": {
+    id: "student-002",
+    email: "ishan.shamra",
+    password: "ishan123",
+    name: "Ishan Shamra",
+    role: "student",
+    class_name: "CI Class 3",
+    grade: "Grade 9",
+    xp: 450,
+    level: 5,
+    streak: 7,
+    current_project_id: "proj-001",
+    completed_projects: []
+  },
   "teacher@test.com": {
     id: "teacher-001",
     email: "teacher@test.com",

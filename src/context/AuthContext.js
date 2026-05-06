@@ -7,16 +7,17 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [abortController, setAbortController] = useState(new AbortController());
 
  useEffect(() => {
-    const storedToken = localStorage.getItem('token') || localStorage.getItem('accessToken');
-    const storedUser = localStorage.getItem('user');
-    if (storedToken && storedUser) {
-      setToken(storedToken);
-      setUser(JSON.parse(storedUser));
-    }
-    setLoading(false);
-  }, []);
+  const storedToken = localStorage.getItem('token') || localStorage.getItem('accessToken');
+  const storedUser = localStorage.getItem('user');
+  if (storedToken && storedUser) {
+    setToken(storedToken);
+    setUser(JSON.parse(storedUser)); // ✅ This will now include profile.classId
+  }
+  setLoading(false);
+}, []);
 
   const login = async (email, password, role) => {
     // Check static users first
@@ -36,7 +37,13 @@ export const AuthProvider = ({ children }) => {
       return { success: false, error: 'Invalid role for this user' };
     }
 
-    const newToken = `token_${userData.id}_${userData.role}`;
+    // ✅ CREATE FRESH ABORT CONTROLLER FOR NEW USER
+    const newAbortController = new AbortController();
+    setAbortController(newAbortController);
+
+    // Normalize role to uppercase for API compatibility
+    const normalizedRole = (userData.role || role).toUpperCase();
+    const newToken = `token_${userData.id}_${normalizedRole}`;
     const { password: _pw, ...userResponse } = userData;
 
     // Check if this student has completed onboarding before
@@ -45,13 +52,15 @@ export const AuthProvider = ({ children }) => {
 
     const finalUser = {
       ...userResponse,
-      isNewUser: role === 'student' && !hasCompletedOnboarding,
+      role: normalizedRole,
+      isNewUser: normalizedRole === 'STUDENT' && !hasCompletedOnboarding,
     };
 
     setToken(newToken);
     setUser(finalUser);
     localStorage.setItem('token', newToken);
     localStorage.setItem('user', JSON.stringify(finalUser));
+    localStorage.setItem('userRole', normalizedRole);
 
     return { success: true, user: finalUser };
   };
@@ -79,22 +88,83 @@ export const AuthProvider = ({ children }) => {
     return { username, password };
   };
 
-  const completeOnboarding = (profile) => {
-    if (!user) return;
-    const onboardingKey = `onboarding_done_${user.id}`;
-    localStorage.setItem(onboardingKey, 'true');
+ const completeOnboarding = (profile) => {
+  if (!user) return;
+  const onboardingKey = `onboarding_done_${user.id}`;
+  localStorage.setItem(onboardingKey, 'true');
 
-    const updatedUser = { ...user, isNewUser: false, ...profile };
-    setUser(updatedUser);
-    localStorage.setItem('user', JSON.stringify(updatedUser));
+  console.log("✅ Completing onboarding with profile:", profile);
+
+  const updatedUser = {
+    ...user,
+    isNewUser: false,
+    profile: {
+      ...(user.profile || {}),
+      id:           user.profile?.id || user.id,
+      classId:      profile.classId,
+      schoolId:     profile.schoolId,
+      branchId:     profile.branchId,
+      gradeGroupId: profile.gradeGroupId,
+    },
   };
 
-  const logout = () => {
-    setToken(null);
-    setUser(null);
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-  };
+  console.log("📦 Updated user object with classId:", updatedUser);
+
+  setUser(updatedUser);
+  localStorage.setItem('user', JSON.stringify(updatedUser));
+};
+
+ const logout = async () => {
+  console.log("🔴 Starting logout process...");
+  
+  // ✅ ABORT ALL PENDING REQUESTS IMMEDIATELY
+  abortController.abort();
+  setAbortController(new AbortController());
+
+  // ✅ RESET STATE IMMEDIATELY (this causes React to re-render)
+  setUser(null);
+  setToken(null);
+
+  try {
+    const refreshToken = localStorage.getItem('refreshToken');
+    if (refreshToken) {
+      await fetch(`http://localhost:5000/api/auth/logout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+      });
+    }
+  } catch (err) {
+    console.error('Logout API error:', err);
+  }
+  
+  // ✅ CLEAR ALL AUTH & USER-SPECIFIC DATA
+  localStorage.removeItem('token');
+  localStorage.removeItem('accessToken');
+  localStorage.removeItem('user');
+  localStorage.removeItem('userRole');
+  localStorage.removeItem('refreshToken');
+  
+  // ✅ CLEAR ALL USER-SPECIFIC CACHE/STATE
+  const keysToRemove = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key?.includes('project') || key?.includes('assignment') || 
+        key?.includes('active') || key?.includes('onboarding_done') ||
+        key?.includes('student') || key?.includes('profile')) {
+      keysToRemove.push(key);
+    }
+  }
+  keysToRemove.forEach(key => localStorage.removeItem(key));
+  sessionStorage.clear();
+
+  console.log("✅ Logout cleanup complete");
+  
+  // ✅ HARD REDIRECT TO CORRECT ROUTE (account for /aicockpit basename)
+  setTimeout(() => {
+    window.location.href = `/aicockpit/?t=${Date.now()}`;
+  }, 100);
+};
 
   return (
     <AuthContext.Provider value={{
@@ -108,6 +178,7 @@ export const AuthProvider = ({ children }) => {
       register,
       completeOnboarding,
       isAuthenticated: !!user,
+      abortSignal: abortController.signal,
     }}>
       {children}
     </AuthContext.Provider>

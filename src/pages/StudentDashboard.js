@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { STATIC_PROJECTS, STATIC_PROGRESS } from '../lib/staticData';
+import { API } from '../lib/api';
 import { Lock, CheckCircle, Zap, BookOpen, Sparkles } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -12,51 +12,126 @@ const StudentDashboard = () => {
   const { theme } = useTheme();
   const navigate = useNavigate();
   const [projects, setProjects] = useState([]);
-  const [progress, setProgress] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const isDark = theme === 'dark';
 
   useEffect(() => {
     fetchData();
-  }, []);
+  }, [user]);
 
-  const fetchData = () => {
-    setProjects(STATIC_PROJECTS);
-    setProgress(STATIC_PROGRESS[user.id] || []);
-    setLoading(false);
+  const isPastDue = (project) => {
+    const dueValue = project.dueDate || project.endsAt || project.endDate || project.deadline || project.assignment?.dueDate || project.activeAssignment?.dueDate || project.classProjectAssignment?.dueDate;
+    if (!dueValue) return false;
+    const dueDate = new Date(dueValue);
+    if (Number.isNaN(dueDate.getTime())) return false;
+    return dueDate.getTime() < Date.now();
   };
 
-  const getProjectStatus = (projectId, projectOrder) => {
-    const projectProgress = progress.find(p => p.project_id === projectId);
+  const normalizeProjectStatus = (project) => {
+    if (project.isCurrent) return 'activated';
+    const assignment =
+      project.assignment ||
+      project.activeAssignment ||
+      project.classProjectAssignment ||
+      project.projectAssignment ||
+      project.latestAssignment ||
+      project.assignments?.find?.(a => String(a?.status || '').toLowerCase() === 'active') ||
+      project.projectAssignments?.find?.(a => String(a?.status || '').toLowerCase() === 'active');
     
-    if (projectProgress) {
-      return projectProgress.status;
+    const rawStatus = String(
+      project.status ||
+      project.studentStatus ||
+      project.progressStatus ||
+      project.projectStatus ||
+      project.accessStatus || ''
+    ).toLowerCase();
+    
+    const unlockStatus = String(project.unlockStatus || project.assignmentStatus || '').toLowerCase();
+    const assignmentStatus = String(
+      assignment?.status ||
+      project.classProjectAssignment?.status ||
+      ''
+    ).toLowerCase();
+    
+    const hasActiveAssignment = (assignment || project.classProjectAssignment) && 
+      ['active', 'activated', 'assigned', 'approved'].includes(assignmentStatus);
+      
+    const activeStatuses = ['active', 'activated', 'assigned', 'available', 'unlocked', 'approved'];
+
+    if (rawStatus === 'completed' || unlockStatus === 'completed') return 'completed';
+    if (['missed', 'expired', 'overdue'].includes(rawStatus)) return 'missed';
+    if (['missed', 'expired', 'overdue'].includes(assignmentStatus)) return 'missed';
+    if (isPastDue(project)) return 'missed';
+    
+    if (activeStatuses.includes(rawStatus)) return 'activated';
+    if (activeStatuses.includes(unlockStatus)) return 'activated';
+    if (activeStatuses.includes(assignmentStatus)) return 'activated';
+    
+    if (project.isActive || project.active || project.activated || hasActiveAssignment || project.assignedAt || project.startsAt || project.endsAt || project.isUnlocked) {
+      return 'activated';
     }
     
-    if (projectOrder === 1) {
-      return 'current';
-    }
-    
-    const previousProject = projects.find(p => p.order === projectOrder - 1);
-    if (previousProject) {
-      const prevProgress = progress.find(p => p.project_id === previousProject.id);
-      if (prevProgress && prevProgress.status === 'completed') {
-        return 'current';
-      }
-    }
-    
+    if (['current', 'in_progress', 'submitted'].includes(rawStatus)) return rawStatus;
     return 'locked';
   };
 
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
+      const classId = user?.profile?.classId || storedUser?.profile?.classId;
+      const schoolId = user?.profile?.schoolId || storedUser?.profile?.schoolId;
+
+      if (!classId) {
+        setLoading(false);
+        return;
+      }
+
+      const [projectsRes, gradesRes] = await Promise.all([
+        API.student.getProjects(classId, schoolId),
+        API.student.getGrades('type=projects').catch(() => null)
+      ]);
+
+      const json = await projectsRes.json();
+      const gradesJson = gradesRes ? await gradesRes.json() : { success: false };
+      const evaluations = gradesJson.success ? (gradesJson.data?.projects || gradesJson.data?.grades?.projects || []) : [];
+
+      if (json.success && json.data?.projects) {
+        const mapped = json.data.projects.map(p => {
+          const status = normalizeProjectStatus(p);
+          const evaluation = evaluations.find(ev => ev.projectId === p.id);
+
+          let durationLabel = '2 hours';
+          if (p.durationHours) durationLabel = `${p.durationHours} hours`;
+          else if (p.durationMinutes) durationLabel = `${p.durationMinutes} mins`;
+
+          return {
+            id: p.id,
+            order: p.number ?? p.sortOrder ?? 0,
+            title: p.title,
+            description: p.description,
+            estimated_time: durationLabel,
+            difficulty: p.level || 'Beginner',
+            status: status,
+            year: p.phase || '1',
+            evaluation: evaluation,
+          };
+        });
+        setProjects(mapped);
+      }    } catch (error) {
+      console.error('Error fetching projects:', error);
+      toast.error('Failed to load projects');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleProjectClick = (project) => {
-    const status = getProjectStatus(project.id, project.order);
-    
-    if (status === 'locked') {
-      toast.error('Complete the previous project to unlock this one!');
+    if (project.status === 'locked') {
+      toast.error('This project is locked. Complete the previous project or wait for your teacher to assign it!');
       return;
     }
-    
     navigate(`/student/project/${project.id}`);
   };
 
@@ -112,10 +187,10 @@ const StudentDashboard = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {projectsByYear[year].map((project, index) => {
-              const status = getProjectStatus(project.id, project.order);
+              const status = project.status;
               const isLocked = status === 'locked';
               const isCompleted = status === 'completed';
-              const isCurrent = status === 'current' || status === 'in_progress';
+              const isCurrent = status === 'current' || status === 'in_progress' || status === 'activated';
 
               return (
                 <motion.div
@@ -157,6 +232,16 @@ const StudentDashboard = () => {
                     {isCurrent && (
                       <div className="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-400 to-purple-600 flex items-center justify-center shadow-lg animate-pulse">
                         <Zap className="w-5 h-5 text-white" />
+                      </div>
+                    )}
+                    {project.evaluation && (
+                      <div className={`w-10 h-10 rounded-full flex flex-col items-center justify-center shadow-lg border-2 ${
+                        isDark ? 'bg-indigo-900 border-indigo-400' : 'bg-indigo-600 border-white'
+                      }`}>
+                        <span className="text-[14px] font-black text-white leading-none">
+                          {Math.round(project.evaluation.averageScore || project.evaluation.score)}
+                        </span>
+                        <span className="text-[7px] font-bold text-white/80 uppercase">Score</span>
                       </div>
                     )}
                   </div>
